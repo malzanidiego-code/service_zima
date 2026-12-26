@@ -1,0 +1,113 @@
+services:
+  service_zima:
+    command:
+      - sh
+      - -c
+      - >-
+        apt-get update && apt-get install -y --no-install-recommends bash
+        util-linux rsync findutils smartmontools curl ca-certificates && rm -rf
+        /var/lib/apt/lists/* && mkdir -p /app/tools /app/.cache/czkawka && { if
+        [ ! -x /app/tools/czkawka_cli ] || ! /app/tools/czkawka_cli --version
+        2>/dev/null | grep -q '^czkawka 12.0.2$'; then
+            if curl -fL --retry 2 -o /tmp/czkawka_cli https://github.com/qarmin/czkawka/releases/download/12.0.2/linux_czkawka_cli_x86_64 &&
+               echo '61e7e8ac3f42338957ddc0739df653b9df6ff2958cab3b4cce14663b39c40843  /tmp/czkawka_cli' | sha256sum -c - &&
+               install -m 755 /tmp/czkawka_cli /app/tools/czkawka_cli; then
+              echo 'Czkawka CLI 12.0.2 installato e checksum verificato.';
+            else
+              rm -f /tmp/czkawka_cli;
+              echo 'ATTENZIONE: Czkawka non disponibile; service_zima si avvia comunque.';
+            fi;
+          fi; } &&
+        export CZKAWKA_CACHE_PATH=/app/.cache/czkawka && export
+        XDG_CACHE_HOME=/app/.cache && if [ -f /app/.env ]; then set -a && . /app/.env && set +a; fi && exec
+        python3 /app/app.py
+    container_name: service_zima
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1.56GB
+    environment:
+      PANEL_USER: admin
+      TZ: Europe/Rome
+    image: python:3.11-slim
+    labels:
+      io.zimaos.app.id: zimaapp://v2app/custom__jxwet7jq
+    network_mode: bridge
+    pid: host
+    ports:
+      - mode: ingress
+        protocol: tcp
+        published: "8095"
+        target: 8095
+    privileged: true
+    pull_policy: if_not_present
+    restart: unless-stopped
+    volumes:
+      - bind:
+          create_host_path: true
+        source: /DATA/AppData/service_zima
+        target: /app
+        type: bind
+      - bind:
+          create_host_path: true
+        source: /DATA
+        target: /DATA
+        type: bind
+      - bind:
+          create_host_path: true
+          propagation: rslave
+        source: /media
+        target: /media
+        type: bind
+      - bind:
+          create_host_path: true
+        source: /sys/devices/system/cpu
+        target: /sys/devices/system/cpu
+        type: bind
+      - bind:
+          create_host_path: true
+        source: /sys/class/powercap
+        target: /sys/class/powercap
+        type: bind
+      - bind:
+          create_host_path: true
+        source: /sys/class/backlight
+        target: /sys/class/backlight
+        type: bind
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: /sys/class/power_supply
+        target: /sys/class/power_supply
+        type: bind
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: /sys/class/thermal
+        target: /sys/class/thermal
+        type: bind
+      - bind:
+          create_host_path: true
+        read_only: true
+        source: /sys/class/hwmon
+        target: /sys/class/hwmon
+        type: bind
+      - bind:
+          create_host_path: true
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        type: bind
+x-casaos:
+  architectures:
+    - amd64
+  hostname: ""
+  icon: https://cdn-icons-png.flaticon.com/512/2906/2906274.png
+  index: /
+  main: service_zima
+  port_map: "8095"
+  scheme: http
+  title:
+    custom: service_zima
+    en_us: service_zima
+name: service_zima
