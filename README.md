@@ -4,6 +4,13 @@ Pannello di controllo web per ZimaOS (compatibile anche con CasaOS e Docker stan
 
 L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede librerie Python esterne, database esterni o servizi aggiuntivi oltre al socket Docker (per la telemetria dei container).
 
+## Screenshot
+<img width="1867" height="1126" alt="home_" src="https://github.com/user-attachments/assets/2e2da4db-d561-41d0-a0b8-1b58cf8533ee" />
+<img width="1855" height="1207" alt="01_" src="https://github.com/user-attachments/assets/a2441ef2-22dd-457b-b857-0f035b964a0e" />
+<img width="1850" height="801" alt="04_" src="https://github.com/user-attachments/assets/63bef2a7-ce79-4eea-a28b-761c0f5cf1b6" />
+<img width="1868" height="810" alt="06_" src="https://github.com/user-attachments/assets/083c6fd5-af76-444e-8184-e8547b1fcc0f" />
+<img width="1862" height="775" alt="07_" src="https://github.com/user-attachments/assets/d66b7f15-ab52-478a-b3f0-983731fbbc61" />
+
 ## Novità della v1.4.7
 
 - **RAM netta Docker senza Page Cache**: la memoria mostrata per ogni container e nella Home sottrae la page cache (cgroup v1 e v2), quindi il valore riflette la RAM realmente usata dal processo.
