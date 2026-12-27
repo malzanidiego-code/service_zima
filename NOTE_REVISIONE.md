@@ -724,3 +724,11 @@ Altri appunti:
 Progetto personale `malzanidiego-code/service_zima`.
 - **Progetti di terze parti integrati:** si ringrazia **Holger Kuehn (`@chicohaager` — [https://github.com](https://github.com))** per gli strumenti comunitari ZimaOS rilasciati sotto **Licenza MIT** (*Cron*, *Module Manager* e [*ZVM-Extra*](https://github.com)), richiamati come installer/task esterni senza redistribuzione del codice.
 - **Altre dipendenze scaricate al primo avvio:** [Czkawka CLI](https://github.com) (`qarmin/czkawka`, licenza MIT) e [Dashboard Icons](https://github.com) (`homarr-labs/dashboard-icons`).
+
+### Completamento rilascio GitHub e verifica su macchina pulita (v1.4.7)
+- **Repository GitHub (`malzanidiego-code/service_zima`):** inizializzato tracking Git su `/DATA/AppData/service_zima`, pubblicato commit pulito `v1.4.7` (17 file tracciati, `.env` e `stato/` esclusi da `.gitignore`) e creata la release ufficiale `v1.4.7 Latest`.
+- **Documentazione visiva (`README.md`):** aggiunta sezione `## Screenshot` con 5 schermate ad alta risoluzione (Home, Profili CPU, Report, Post-Installazione, File duplicati).
+- **Collaudo end-to-end su macchina vergine:** verificata l'installazione da zero partendo dalla repository GitHub (clonazione, download automatico `Czkawka CLI 12.0.2` con verifica checksum, auto-creazione cartelle `stato/`/`icone/`/`integrato_cache/`, importazione su scrivania ZimaOS e gestione opzionale password via `.env`).
+- **Spunti per la prossima revisione (`v1.4.8`):**
+  - Aggiungere in `README.md` e UI (schede 2 e 6) i crediti ufficiali a Holger Kuehn (`@chicohaager`, licenza MIT) per *Cron*, *Module Manager* e *ZVM-Extra*.
+  - Valutare l'aggiunta dei metadati `x-casaos` in `docker-compose.yml` per il riconoscimento automatico dell'icona anche con avvio `docker compose up -d` da terminale.
