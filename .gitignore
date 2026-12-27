@@ -1,0 +1,25 @@
+# Stato locale, cache e dati generati a runtime (creati automaticamente al primo avvio)
+stato/
+integrato_cache/
+icone/
+tools/czkawka_cli
+.cache/
+czkawka_config/
+czkawka_cache/
+config.json
+
+# Segreti e configurazione locale
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.log
+
+# Backup e file temporanei
+backup/
+*.tmp
+smoke_*.py

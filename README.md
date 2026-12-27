@@ -1,0 +1,174 @@
+# Service Zima (v1.4.7)
+
+Pannello di controllo web per ZimaOS (compatibile anche con CasaOS e Docker standard) pensato per la gestione quotidiana del server di casa: telemetria CPU/RAM/GPU/dischi, profili CPU con controllo termico automatico e storico 24H, backup con rsync e cron, scansione notturna dei duplicati, gestione cestini nascosti, SMART, alimentazione, collegamenti Home e rilevamento automatico dei container Docker attivi.
+
+L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede librerie Python esterne, database esterni o servizi aggiuntivi oltre al socket Docker (per la telemetria dei container).
+
+## Novità della v1.4.7
+
+- **RAM netta Docker senza Page Cache**: la memoria mostrata per ogni container e nella Home sottrae la page cache (cgroup v1 e v2), quindi il valore riflette la RAM realmente usata dal processo.
+- **SSH selettivo sui nodi Home**: ogni collegamento della Home puo' avere il pulsante SSH opzionale (`ssh_enabled`), con target personalizzabile; i nodi server storici restano compatibili.
+- **Home: Applicazioni principali / Servizi di supporto**: i container attivi sono divisi in *Applicazioni principali* e in un sotto-riquadro richiudibile *Servizi di supporto / Infrastruttura*. La classificazione automatica sposta nel supporto i container senza icona personalizzata o con nomi che terminano in `-postgres`, `-redis`, `-meilisearch`, `-machine-learning`, `-agent`, `-db`, `-worker`. Ogni card ha un piccolo pulsante per spostarla tra i due gruppi; le scelte manuali sono salvate in `stato/docker_groups.json` (`GET/POST /api/home/docker/group`).
+- **Profili 24H**: barra termica con la timeline delle ultime 24 ore dei profili CPU (Performance / Bilanciato / Eco), percentuali, numero di cambi e ultimo cambio automatico.
+- **File duplicati: stato chiaro della scansione**: pannello dedicato durante scansione, interruzione, errore e completamento, con fase attiva, cartella analizzata, file elaborati e spiegazione dei risultati parziali.
+- **Cestini standard deduplicati**: rilevamento di `.trash`, `.Trash`, `.Trash-*`, `.recycle`, `.Trashes` e `$RECYCLE.BIN` su dischi locali/USB, con deduplica per inode (`st_dev`, `st_ino`) ed esclusione di quarantena duplicati e mount cloud FUSE (`onedrive_*`, `dropbox_*`). I cestini con soli file di sistema (`desktop.ini`, `Thumbs.db`, ecc.) sono mostrati come vuoti; lo svuotamento forza i permessi read-only e riporta gli errori per singola card.
+- **Primo avvio su macchina pulita**: `stato/`, `stato/icons/`, `icone/` e `integrato_cache/` vengono create automaticamente all'avvio; l'assenza di file JSON/log (`home_links.json`, `thermal_policy.json`, `docker_groups.json`, `storico_profili_cpu.log`, ecc.) usa valori di default puliti senza errori.
+- **Percorsi portabili**: tutti i percorsi interni sono relativi alla cartella dell'app (`/app` nel container, bind mount di `/DATA/AppData/service_zima`); l'app funziona anche avviata da una copia pulita della repository.
+
+## Requisiti
+
+- ZimaOS, CasaOS o Docker Engine con Docker Compose v2.
+- Architettura `amd64` per il download automatico di Czkawka CLI (opzionale: senza Czkawka resta disponibile il motore integrato SHA-256).
+- Accesso a Internet al primo avvio del container (installazione pacchetti di sistema e download di Czkawka; l'app funziona comunque se Czkawka non e' disponibile).
+- Porta `8095/tcp` libera (configurabile in `docker-compose.yml`).
+
+## Installazione rapida su ZimaOS
+
+### Metodo A - Importa Docker Compose su ZimaOS (consigliato)
+
+1. Copia la cartella della repository (o almeno `docker-compose.yml`, `app.py`, `storage.py`, `maintenance.py`, `czkawka_parser.py`, `requirements.txt` e la sottocartella `templates/`) in `/DATA/AppData/service_zima` sull'host ZimaOS.
+   ```bash
+   sudo mkdir -p /DATA/AppData/service_zima
+   # copiare qui i file della repository, mantenendo templates/index.html
+   ```
+2. (Consigliato) Crea `/DATA/AppData/service_zima/.env` per proteggere il pannello con Basic Auth e abilitare WUD:
+   ```bash
+   cat > /DATA/AppData/service_zima/.env <<'EOF'
+   PANEL_PASS=scegli-una-password
+   PANEL_USER=admin
+   # Opzionali per il badge UPD (What's Up Docker):
+   # WUD_URL=http://192.168.1.132:3000
+   # WUD_USER=admin
+   # WUD_PASS=password-wud
+   EOF
+   ```
+   Se `.env` non esiste il pannello funziona ma **senza autenticazione**: impostare `PANEL_PASS` prima di esporlo in rete.
+3. Apri ZimaOS -> **App / Docker** -> **Importa** -> **Docker Compose**, incolla il contenuto di `docker-compose.yml` (oppure carica il file) e conferma.
+4. Attendi il primo avvio: il container installa i pacchetti di sistema, verifica/installa Czkawka CLI 12.0.2 con checksum, crea automaticamente `stato/`, `stato/icons/`, `icone/` e `integrato_cache/` e avvia `app.py`.
+5. Apri `http://<IP-del-server>:8095/` (es. `http://192.168.1.132:8095/`), accedi con `PANEL_USER` / `PANEL_PASS` se hai creato `.env`, e verifica che la barra superiore mostri **v1.4.7**.
+
+### Metodo B - Clonazione o download da GitHub in `/DATA/AppData/service_zima`
+
+```bash
+sudo mkdir -p /DATA/AppData/service_zima
+cd /DATA/AppData/service_zima
+sudo git clone https://github.com/malzanidiego-code/service_zima.git .
+# In alternativa: scarica lo ZIP da GitHub e estrailo qui.
+```
+
+La cartella `/DATA/AppData/service_zima` deve contenere direttamente `app.py` e la sottocartella **`templates/index.html`** (non spostare o rinominare `templates/`: l'app carica la UI da `templates/index.html` all'avvio).
+
+Poi avvia il container:
+
+```bash
+cd /DATA/AppData/service_zima
+sudo docker compose up -d
+sudo docker compose logs -f service_zima   # attendere "service_zima avviato sulla porta 8095"
+```
+
+Per aggiornare in seguito:
+
+```bash
+cd /DATA/AppData/service_zima
+sudo git pull
+sudo docker compose up -d --force-recreate
+```
+
+### Metodo C - Docker Compose generico (fuori da ZimaOS)
+
+`docker-compose.yml` monta `/DATA/AppData/service_zima:/app`: su un host Linux diverso crea la cartella `/DATA/AppData/service_zima` e copia qui i file, oppure modifica il primo volume del compose puntandolo alla cartella desiderata (es. `./:/app`). Gli altri mount (`/DATA`, `/media`, `/sys`, `/var/run/docker.sock`) sono opzionali per il solo avvio: senza di essi l'app parte comunque e mostra i dati disponibili.
+
+## Configurazione (file `.env`)
+
+| Variabile | Default | Descrizione |
+|---|---|---|
+| `PANEL_USER` | `admin` | Utente Basic Auth del pannello |
+| `PANEL_PASS` | vuota | Password Basic Auth; se vuota il pannello non chiede credenziali |
+| `WUD_URL` | vuota | URL di What's Up Docker per il badge `UPD` |
+| `WUD_USER` | `admin` | Utente WUD |
+| `WUD_PASS` | vuota | Password WUD |
+| `GLANCES_URL` | `http://127.0.0.1:61208` | URL Glances per GPU/I/O dischi |
+| `PORT` | `8095` | Porta di ascolto interna (deve coincidere con la porta pubblicata) |
+
+Il file `.env` viene letto dal container solo se presente (in `/app/.env`) e non va mai caricato su GitHub (e' escluso da `.gitignore`).
+
+## Primo avvio e dati generati
+
+All'avvio l'app crea automaticamente le cartelle necessarie e usa valori di default se i file non esistono:
+
+| Percorso (relativo a `/app`) | Creato/gestito | Contenuto |
+|---|---|---|
+| `stato/` | automatico | Stato persistente dell'app |
+| `stato/icons/` | automatico | Icone locali dei container Home (`/api/home/icon/<file>`) |
+| `stato/home_links.json` | al primo salvataggio | Collegamenti e gruppi della Home |
+| `stato/thermal_policy.json` | al primo salvataggio | Regolatore termico automatico |
+| `stato/docker_groups.json` | al primo salvataggio | Override manuali gruppi Docker Home |
+| `stato/storico_profili_cpu.log` | in append | Storico cambi profilo CPU (widget Profili 24H) |
+| `stato/nightly_scan*.json` | al primo uso | Configurazione, storico e stato scansione notturna |
+| `icone/` | automatico | Icone scaricate da `/api/fetch-icon` |
+| `integrato_cache/` | automatico | Cache SQLite degli hash per i duplicati |
+| `tools/czkawka_cli` | dal compose | Binario Czkawka CLI 12.0.2 (non versionato) |
+| `.env` | manuale, opzionale | Credenziali e integrazioni (non versionato) |
+
+Tutte le cartelle e i file locali sono esclusi dal repository tramite `.gitignore`.
+
+## Struttura della repository
+
+```text
+service_zima/
+├── app.py                               # Server HTTP, API REST, Home/Docker, profili CPU, duplicati, backup
+├── storage.py                           # Rilevamento volumi dinamici, cestini standard, percorsi sicuri
+├── maintenance.py                       # Scansione/svuotamento cestini, progresso report
+├── czkawka_parser.py                    # Parser JSON di Czkawka CLI
+├── templates/
+│   └── index.html                       # Interfaccia web completa (Home, Profili 24H, Cestini, Duplicati, ...)
+├── docker-compose.yml                   # Compose pronto per ZimaOS/CasaOS/Docker (porta 8095, privileged, mount)
+├── requirements.txt                     # Dipendenze Python (nessuna: solo libreria standard)
+├── .gitignore                           # Esclude stato/, icone/, cache, .env, log, sqlite, smoke
+├── README.md                            # Questo documento
+├── NOTE_REVISIONE.md                    # Storico dettagliato delle revisioni
+└── test_service_zima_*.py               # Suite di test automatici (unittest, 48 test)
+    ├── test_service_zima_cpu_percent.py          # Percentuale CPU Docker per container
+    ├── test_service_zima_docker_groups.py        # Gruppi Home, override JSON, endpoint /api/home/docker/group
+    ├── test_service_zima_docker_memory.py        # RAM netta Docker, SSH Home, endpoint HTTP
+    ├── test_service_zima_dup_ui.py               # Pannello stato scansione File duplicati
+    ├── test_service_zima_home_docker_autonomy.py # Telemetria Home autonoma da home_links.json
+    ├── test_service_zima_thermal_policy.py       # Regolatore termico, Profili 24H, endpoint HTTP
+    └── test_service_zima_trash_cleanup.py        # Cestini standard, dedup inode, svuotamento read-only
+```
+
+## Test
+
+Dalla cartella dell'app (i test usano percorsi relativi alla propria posizione e creano/cancellano le proprie cartelle temporanee):
+
+```bash
+python -m unittest discover -s . -p "test_service_zima_*.py" -v
+```
+
+Oppure singolarmente, ad esempio:
+
+```bash
+python test_service_zima_docker_groups.py
+python test_service_zima_trash_cleanup.py
+python test_service_zima_thermal_policy.py
+```
+
+I test non richiedono Docker, ZimaOS o file di stato preesistenti: possono essere eseguiti anche su una copia pulita della repository (macchina nuova) con Python 3.10+.
+
+## API principali
+
+- `GET /` - interfaccia web (versione in `__APP_VERSION__` / `APP_VERSION`)
+- `GET /api/home/docker` - telemetria container attivi con `ui_group` (`main` / `support`)
+- `GET|POST /api/home/docker/group` - lettura/salvataggio override gruppi (`{"name": "<container>", "group": "main" | "support" | "auto"}`)
+- `GET /api/thermal/history-24h` - timeline Profili 24H
+- `GET /api/trash/scan`, `POST /api/trash/empty` - scansione e svuotamento cestini standard
+- `GET /api/duplicates/status`, `POST /api/duplicates/start|cancel|action` - scansione duplicati e azioni
+- `GET /api/reports`, `GET /api/report_progress`, `GET /api/status` - report backup e stato del pannello
+
+## Sicurezza
+
+Il container gira con `privileged: true` e monta `/var/run/docker.sock`, `/sys`, `/DATA` e `/media` per poter leggere sensori, dischi e container e per eseguire rsync/smartctl/azioni sull'host: installalo solo su una rete fidata e imposta sempre `PANEL_PASS` nel file `.env`.
+
+## Licenza e crediti
+
+Progetto personale `malzanidiego-code/service_zima`. Czkawka CLI (qarmin/czkawka) e le icone Dashboard Icons (homarr-labs) sono scaricati dai rispettivi repository originali.

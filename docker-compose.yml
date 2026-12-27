@@ -1,0 +1,65 @@
+name: service_zima
+
+services:
+  service_zima:
+    image: python:3.11-slim
+    container_name: service_zima
+    restart: unless-stopped
+    privileged: true
+    pid: host
+    ports:
+      - "8095:8095"
+    environment:
+      PANEL_USER: admin
+      TZ: Europe/Rome
+    volumes:
+      # Cartella dell'app (app.py, templates/index.html, stato/, icone/, integrato_cache/).
+      - /DATA/AppData/service_zima:/app
+      # Dischi dati, unita' USB e cestini/duplicati.
+      - /DATA:/DATA
+      - /media:/media:rslave
+      # Sensori e profili CPU (temperatura, governor, powercap, backlight).
+      - /sys:/sys
+      # Telemetria container (sola lettura tramite socket Docker).
+      - /var/run/docker.sock:/var/run/docker.sock
+    deploy:
+      resources:
+        limits:
+          memory: "1675037245"
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        apt-get update && apt-get install -y --no-install-recommends bash util-linux rsync findutils smartmontools curl ca-certificates && rm -rf /var/lib/apt/lists/*
+        mkdir -p /app/stato /app/stato/icons /app/icone /app/integrato_cache /app/tools /app/.cache/czkawka
+        if [ -f /app/requirements.txt ]; then
+          python3 -m pip install --no-cache-dir --disable-pip-version-check -r /app/requirements.txt || echo 'ATTENZIONE: pip install requirements.txt non riuscito; service_zima usa solo la libreria standard.';
+        fi
+        if [ ! -x /app/tools/czkawka_cli ] || ! /app/tools/czkawka_cli --version 2>/dev/null | grep -q '^czkawka 12.0.2$'; then
+          if curl -fL --retry 2 -o /tmp/czkawka_cli https://github.com/qarmin/czkawka/releases/download/12.0.2/linux_czkawka_cli_x86_64 &&
+             echo '61e7e8ac3f42338957ddc0739df653b9df6ff2958cab3b4cce14663b39c40843  /tmp/czkawka_cli' | sha256sum -c - &&
+             install -m 755 /tmp/czkawka_cli /app/tools/czkawka_cli; then
+            echo 'Czkawka CLI 12.0.2 installato e checksum verificato.';
+          else
+            rm -f /tmp/czkawka_cli;
+            echo 'ATTENZIONE: Czkawka non disponibile; service_zima si avvia comunque.';
+          fi;
+        fi
+        if [ -f /app/.env ]; then set -a; . /app/.env; set +a; fi
+        export CZKAWKA_CACHE_PATH=/app/.cache/czkawka
+        export XDG_CACHE_HOME=/app/.cache
+        exec python3 /app/app.py
+
+x-casaos:
+  architectures:
+    - amd64
+  hostname: ""
+  icon: https://cdn-icons-png.flaticon.com/512/2906/2906274.png
+  index: /
+  main: service_zima
+  port_map: "8095"
+  scheme: http
+  title:
+    custom: service_zima
+    en_us: Service Zima

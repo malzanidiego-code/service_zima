@@ -1,0 +1,2785 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>service_zima - Control Panel</title>
+<style>
+  :root {
+    --bg: #0f172a; --card: #1e293b; --border: rgba(255, 255, 255, 0.48); --text: #f8fafc;
+    --muted: #94a3b8; --primary: #3b82f6; --primary-h: #2563eb;
+    --success: #10b981; --danger: #ef4444; --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 16px 20px; }
+  .container { width: 98%; max-width: 100%; margin: 0 auto; }
+  .tabs-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-left: auto; }
+  .app-version { font-size: 0.72rem; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; letter-spacing: 0.3px; white-space: nowrap; }
+  #power-actions { display: inline-flex; gap: 10px; }
+  #power-menu-toggle { display: none; }
+  #power-progress { max-width: 300px; color: var(--muted); font-size: 0.82rem; text-align: right; }
+  @media (max-width: 760px) { .tabs-actions { justify-content: flex-start; margin-left: 0; } #power-progress { text-align: left; } }
+  .badge { background: var(--primary); font-size: 0.8rem; padding: 4px 10px; border-radius: 99px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+  .tab { background: var(--card); border: 1px solid var(--border); color: var(--muted); padding: 7px 12px; border-radius: 8px; cursor: pointer; font-weight: 600; transition: 0.2s; font-size: 0.88rem; }
+  .tab.active { background: var(--primary); color: white; border-color: var(--primary); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; padding: 9px 12px; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 11px; background: #0b1220; }
+  .home-group { grid-column: 1 / -1; min-width: 0; }
+  .home-group h2 { margin: 0 0 7px; padding: 0; color: #e2e8f0; font-size: 0.95rem; font-weight: 600; line-height: 1.25; }
+  .home-grid:not(.home-editing) .home-group h2 { display: none !important; }
+  .home-group-items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+  .home-group-items .home-link { margin-bottom: 0; }
+  .home-group-items .home-node-card { min-height: 44px; }
+  .home-link { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 48px; margin-bottom: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--card); color: var(--text); text-decoration: none; transition: background 0.18s, transform 0.18s; }
+  .home-link:hover { background: #334155; transform: translateY(-1px); }
+  .home-link-main { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; color: inherit; text-decoration: none; }
+  .home-node-card { gap: 0; padding: 0; overflow: hidden; }
+  .home-node-main { padding: 6px 4px 6px 10px; }
+  .home-node-ssh { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; margin-right: 9px; padding: 5px 8px; border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 7px; background: rgba(56, 189, 248, 0.10); color: #7dd3fc; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.2px; text-decoration: none; white-space: nowrap; transition: background 0.18s, border-color 0.18s, color 0.18s; }
+  .home-node-ssh:hover { background: rgba(56, 189, 248, 0.20); border-color: rgba(56, 189, 248, 0.62); color: #e0f2fe; }
+  .home-node-card .home-edit-btns { margin-right: 8px; }
+  .home-icon { position: relative; display: grid; flex: 0 0 30px; width: 30px; height: 30px; place-items: center; overflow: hidden; border-radius: 6px; background: #0f172a; }
+  .home-icon img { position: relative; z-index: 1; width: 24px; height: 24px; object-fit: contain; background: #0f172a; }
+  .home-icon-fallback { display: grid; position: absolute; inset: 0; place-items: center; color: #93c5fd; font-size: 0.68rem; font-weight: 700; }
+  .home-link-text { display: flex; min-width: 0; flex: 1; flex-direction: column; justify-content: center; }
+  .home-link-name { overflow: hidden; font-size: 0.9rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .home-link-url { display: none; }
+  @media (max-width: 900px) { .home-grid, .home-group-items { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .home-grid, .home-group-items { grid-template-columns: 1fr; } }
+  .home-dk { margin: 0 0 12px; padding: 9px 12px; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 11px; background: #0b1220; }
+  .home-dk-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .home-dk-head strong { color: #e2e8f0; font-size: 0.82rem; font-weight: 700; letter-spacing: 0.3px; text-transform: uppercase; }
+  .home-dk-head span { overflow: hidden; color: var(--muted); font-size: 0.7rem; text-overflow: ellipsis; white-space: nowrap; }
+  .home-dk-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  .home-dk-metric { min-width: 0; padding: 7px 11px; border: 1px solid rgba(148, 163, 184, 0.38); border-radius: 9px; background: #1b2a44; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05); }
+  .home-dk-label { color: var(--muted); font-size: 0.64rem; font-weight: 700; letter-spacing: 0.5px; }
+  .home-dk-value { margin-top: 1px; overflow: hidden; color: #e2e8f0; font-size: 1.02rem; font-weight: 700; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .home-dk-sub { margin-top: 0; overflow: hidden; color: var(--muted); font-size: 0.64rem; text-overflow: ellipsis; white-space: nowrap; }
+  .home-dk-bar { height: 3px; margin-top: 4px; overflow: hidden; border-radius: 999px; background: rgba(148, 163, 184, 0.16); }
+  .home-dk-bar > span { display: block; width: 0; height: 100%; border-radius: 999px; background: #38bdf8; transition: width 0.35s ease; }
+  .home-dk-metric[data-metric="health"] .home-dk-bar > span { background: var(--success); }
+  .home-dk-metric[data-metric="wud"] .home-dk-bar > span { background: var(--warn); }
+  .home-dk-metric[data-metric="ram"] .home-dk-bar > span { background: #818cf8; }
+  .home-dk-metric[data-metric="cpu"] .home-dk-bar > span { background: var(--success); }
+  .home-dk-metric.is-warn .home-dk-value, .home-dk-metric.is-warn .home-dk-sub { color: var(--warn); }
+  .home-dk-metric.is-warn .home-dk-bar > span { background: var(--warn); }
+  .home-dk-metric.is-bad .home-dk-value, .home-dk-metric.is-bad .home-dk-sub { color: var(--danger); }
+  .home-dk-metric.is-bad .home-dk-bar > span { background: var(--danger); }
+  .home-dk-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: 12px; row-gap: 11px; margin-top: 10px; }
+  .home-dk-section-head { margin-top: 12px; padding: 0 2px; color: #cbd5e1; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.5px; }
+  .home-dk-support { margin-top: 12px; padding: 8px 10px 10px; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 10px; background: rgba(15, 23, 42, 0.45); }
+  .home-dk-support[hidden] { display: none !important; }
+  .home-dk-support-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 2px; border: none; background: transparent; color: #94a3b8; font-family: inherit; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.5px; text-align: left; cursor: pointer; }
+  .home-dk-support-head:hover, .home-dk-support-head:focus-visible { color: #cbd5e1; }
+  .home-dk-support-arrow { display: inline-block; width: 12px; flex: 0 0 12px; font-size: 0.7rem; line-height: 1; }
+  .home-dk-support-cards { margin-top: 5px; }
+  .home-dk-support-cards[hidden] { display: none !important; }
+  .home-dk-move { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 18px; height: 18px; margin-top: 0; padding: 0; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 5px; background: rgba(148, 163, 184, 0.08); color: #94a3b8; font-family: inherit; font-size: 0.66rem; font-weight: 700; line-height: 1; cursor: pointer; opacity: 0.7; transition: opacity 0.18s, color 0.18s, border-color 0.18s, background 0.18s; }
+  .home-dk-card:hover .home-dk-move, .home-dk-card:focus-within .home-dk-move, .home-dk-move:focus-visible { opacity: 1; }
+  .home-dk-move:hover { color: #7dd3fc; border-color: rgba(56, 189, 248, 0.55); background: rgba(56, 189, 248, 0.12); }
+  .home-dk-move:disabled { cursor: wait; opacity: 0.4; }
+  .home-dk-card { position: relative; display: flex; align-items: flex-start; gap: 10px; min-width: 0; overflow: hidden; padding: 10px 12px; border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 10px; background: #0f172a; color: inherit; text-decoration: none; transition: border-color 0.18s, background 0.18s, transform 0.18s, box-shadow 0.18s; }
+  .home-dk-card::after { content: ""; position: absolute; left: 0; bottom: 0; width: var(--cpu-bar, 0%); height: 2px; pointer-events: none; background: rgba(226, 232, 240, 0.55); transition: width 0.35s ease, background 0.18s; }
+  .home-dk-card.cpu-edge-hot::after { background: #ef4444; }
+  .home-dk-card.is-clickable { cursor: pointer; }
+  .home-dk-card.is-clickable:hover { border-color: rgba(56, 189, 248, 0.55); background: #111c33; transform: translateY(-1px); box-shadow: 0 4px 14px rgba(2, 6, 23, 0.35); }
+  .home-dk-card.is-clickable:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+  .home-dk-card.is-backend { opacity: 0.76; }
+  .home-dk-icon { display: grid; flex: 0 0 32px; width: 32px; height: 32px; place-items: center; overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.20); border-radius: 8px; background: #172033; color: #93c5fd; }
+  .home-dk-icon img { width: 26px; height: 26px; object-fit: contain; }
+  .home-dk-icon svg { width: 19px; height: 19px; }
+  .home-dk-icon-fallback { display: grid; width: 100%; height: 100%; place-items: center; }
+  .home-dk-card.is-backend .home-dk-icon { border-color: rgba(100, 116, 139, 0.22); background: rgba(100, 116, 139, 0.10); color: #64748b; }
+  .home-dk-card-body { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
+  .home-dk-card-top { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+  .home-dk-dot { flex: 0 0 7px; width: 7px; height: 7px; margin-top: 4px; border-radius: 50%; background: var(--success); box-shadow: 0 0 6px rgba(16, 185, 129, 0.45); }
+  .home-dk-card.st-warn .home-dk-dot { background: var(--warn); box-shadow: 0 0 6px rgba(245, 158, 11, 0.45); }
+  .home-dk-card.st-err .home-dk-dot { background: var(--danger); box-shadow: 0 0 6px rgba(239, 68, 68, 0.45); }
+  .home-dk-name { flex: 1; min-width: 0; color: var(--text); font-size: 0.8rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+  .home-dk-upd { flex: 0 0 auto; margin-top: 1px; padding: 1px 5px; border: 1px solid rgba(245, 158, 11, 0.45); border-radius: 999px; background: rgba(245, 158, 11, 0.14); color: #fbbf24; font-size: 0.58rem; font-weight: 700; letter-spacing: 0.3px; }
+  .home-dk-ext { flex: 0 0 auto; margin-top: 2px; color: #64748b; font-size: 0.68rem; line-height: 1; opacity: 0.55; transition: opacity 0.18s, color 0.18s; }
+  .home-dk-card.is-clickable:hover .home-dk-ext, .home-dk-card.is-clickable:focus-visible .home-dk-ext { opacity: 1; color: #38bdf8; }
+  .home-dk-card-stats { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; color: var(--muted); font-size: 0.66rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .home-dk-card-stats b { color: #cbd5e1; font-weight: 600; }
+  .home-dk-cpu-stat { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
+  .home-dk-mem-stat { flex: 0 0 auto; }
+  .home-dk-quota { display: inline-flex; align-items: center; padding: 0 4px; border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 999px; background: rgba(148, 163, 184, 0.10); color: #94a3b8; font-size: 0.56rem; font-weight: 700; line-height: 1.35; letter-spacing: 0.1px; white-space: nowrap; }
+  .home-dk-quota.is-limited { border-color: rgba(56, 189, 248, 0.42); background: rgba(56, 189, 248, 0.13); color: #7dd3fc; }
+  .home-dk-card-bar { height: 2px; overflow: hidden; border-radius: 999px; background: rgba(148, 163, 184, 0.16); }
+  .home-dk-card-bar > span { display: block; width: 0; height: 100%; border-radius: 999px; background: var(--success); transition: width 0.35s ease; }
+  .home-dk-card.st-warn .home-dk-card-bar > span { background: var(--warn); }
+  .home-dk-card.st-err .home-dk-card-bar > span { background: var(--danger); }
+  .home-dk-empty { grid-column: 1 / -1; padding: 6px 2px; color: var(--muted); font-size: 0.74rem; }
+  @media (max-width: 1450px) { .home-dk-summary, .home-dk-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 900px) { .home-dk-summary, .home-dk-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .home-dk-summary, .home-dk-cards { grid-template-columns: 1fr; } }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .stats-and-cores { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin: 12px 0; align-items: stretch; }
+  .grid-stats { grid-column: 1 / 6; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(2, 82px); gap: 12px; margin: 0; }
+  .core-usage-card { grid-column: 6; grid-row: 1 / 3; height: 176px; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: #0f172a; display: flex; flex-direction: column; overflow: hidden; }
+  .core-usage-title { margin-bottom: 7px; color: #e2e8f0; font-size: 0.82rem; font-weight: 700; }
+  .core-usage-list { display: grid; gap: 2px; flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+  .core-usage-item { display: grid; grid-template-columns: 24px minmax(0, 1fr) 34px; align-items: center; gap: 6px; min-height: 0; line-height: 1.1; font-size: 0.68rem; }
+  .core-usage-item span:first-child { color: #cbd5e1; font-weight: 700; }
+  .core-usage-bar { height: 6px; overflow: hidden; border-radius: 99px; background: #1e293b; }
+  .core-usage-bar-fill { height: 100%; border-radius: inherit; background: var(--primary); transition: width 0.35s ease; }
+  .core-usage-percent { color: #38bdf8; font-variant-numeric: tabular-nums; text-align: right; }
+  @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 22px; margin-bottom: 20px; }
+  .card h3 { margin-top: 0; font-size: 1.15rem; color: #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .path-bar { background: #0f172a; padding: 10px 14px; border-radius: 8px; font-family: monospace; font-size: 0.92rem; color: #38bdf8; margin-bottom: 12px; border: 1px solid var(--border); word-break: break-all; }
+  .browser-list { max-height: 320px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; background: #0f172a; }
+  #tab-duplicates > .card { padding: 16px; margin-bottom: 12px; }
+  #tab-duplicates .grid-2 { gap: 12px; }
+  #tab-duplicates .grid-2 > .card { padding: 14px; margin-bottom: 8px; }
+  #tab-duplicates .browser-list { max-height: 190px; }
+  #duplicates-results { height: 300px !important; }
+  #duplicates-results.idle { display: none; }
+  #duplicates-results .duplicate-number { color:#38bdf8; font-weight:800; }
+  #duplicates-scan-state { margin-top:10px; padding:16px 18px; border:1px solid var(--border); border-radius:10px; background:#0f172a; display:flex; flex-direction:column; gap:10px; }
+  #duplicates-scan-state[hidden] { display:none !important; }
+  #duplicates-scan-state.dup-state-cancelled { border-color:rgba(245,158,11,0.55); background:rgba(245,158,11,0.08); }
+  #duplicates-scan-state.dup-state-error { border-color:rgba(239,68,68,0.55); background:rgba(239,68,68,0.08); }
+  .dup-state-head { display:flex; align-items:center; gap:10px; color:#e2e8f0; font-size:0.95rem; font-weight:700; }
+  .dup-state-icon { width:18px; height:18px; border-radius:50%; flex:none; display:inline-block; }
+  .dup-state-running .dup-state-icon { border:2px solid rgba(56,189,248,0.28); border-top-color:#38bdf8; animation:dup-spin 0.9s linear infinite; }
+  .dup-state-cancelled .dup-state-icon { background:#f59e0b; box-shadow:0 0 0 4px rgba(245,158,11,0.18); }
+  .dup-state-error .dup-state-icon { background:#ef4444; box-shadow:0 0 0 4px rgba(239,68,68,0.18); }
+  @keyframes dup-spin { to { transform:rotate(360deg); } }
+  .dup-state-grid { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1.25fr) minmax(0,0.8fr); gap:10px 14px; }
+  .dup-state-grid[hidden] { display:none !important; }
+  .dup-state-item { min-width:0; display:flex; flex-direction:column; gap:3px; padding:10px 12px; border:1px solid rgba(148,163,184,0.18); border-radius:8px; background:rgba(15,23,42,0.65); }
+  .dup-state-label { color:var(--muted); font-size:0.68rem; font-weight:700; letter-spacing:0.4px; text-transform:uppercase; }
+  .dup-state-value { color:#e2e8f0; font-size:0.84rem; line-height:1.35; white-space:pre-line; word-break:break-word; }
+  .dup-state-value.path { font-family:monospace; font-size:0.78rem; color:#38bdf8; word-break:break-all; }
+  .dup-state-note { color:var(--muted); font-size:0.8rem; line-height:1.35; }
+  @media (max-width: 900px) { .dup-state-grid { grid-template-columns:1fr; } }
+  .browser-item { padding: 11px 16px; border-bottom: 1px solid #1e293b; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 0.95rem; }
+  .browser-item:hover { background: #1e293b; }
+  .btn { background: var(--primary); color: white; border: none; padding: 11px 18px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.92rem; transition: 0.2s; }
+  .btn:hover { background: var(--primary-h); }
+  .btn-sm { padding: 7px 14px; font-size: 0.85rem; }
+  .btn-success { background: var(--success); }
+  .btn-success:hover { background: #059669; }
+  .btn-danger { background: var(--danger); }
+  .btn-danger:hover { background: #dc2626; }
+  .btn-warn { background: var(--warn); color: #0f172a; }
+  .btn-warn:hover { background: #d97706; }
+  .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  .btn-outline:hover { background: #334155; }
+  .report-btn { display:inline-flex; align-items:center; gap:9px; padding:10px 16px; font-size:0.95rem; position:relative; overflow:hidden; }
+  .report-btn.running { padding-bottom:20px; }
+  .report-progress { position:absolute; left:12px; right:12px; bottom:7px; height:3px; background:#0f172a; border-radius:99px; overflow:hidden; }
+  .report-progress > span { display:block; width:35%; height:100%; background:#38bdf8; border-radius:99px; animation:report-slide 1.2s linear infinite; }
+  @keyframes report-slide { from { margin-left:-35%; } to { margin-left:100%; } }
+  .report-status { width:20px; height:20px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; background:#64748b; color:#0f172a; flex:none; }
+  .report-status.ok { background: var(--success); }
+  .report-status.error { background: var(--danger); color:#fff; }
+  .report-status.running { background: var(--warn); }
+  .report-meta { color: var(--muted); font-size:0.78rem; }
+  .trash-summary { color: var(--muted); font-size:0.85rem; margin-top:14px; }
+  .trash-list { display:grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap:12px; margin-top:10px; }
+  .trash-item { border:1px solid var(--border); border-radius:10px; padding:12px 14px; background:#0b1220; min-width:0; }
+  .trash-item.empty { opacity:0.6; }
+  .trash-item.has-error { border-color:rgba(239,68,68,0.55); }
+  .trash-error { margin-top:8px; color:#fca5a5; font-size:0.76rem; line-height:1.35; word-break:break-word; }
+  .trash-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+  .trash-head strong { font-size:0.85rem; word-break:break-all; }
+  .trash-size { font-weight:700; color:#38bdf8; font-size:0.9rem; white-space:nowrap; }
+  .trash-item.empty .trash-size { color: var(--muted); }
+  .trash-meta { color: var(--muted); font-size:0.8rem; margin-top:4px; }
+  .trash-entries { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .trash-entries code { background:#111c33; border:1px solid var(--border); border-radius:6px; padding:2px 7px; font-size:0.75rem; color:#cbd5e1; }
+  .trash-total { grid-column: 1 / -1; color: var(--muted); font-size:0.85rem; margin-top:2px; }
+  #report-content .ok { color:#38bdf8; font-weight:600; }
+  #report-content .err { color:#f87171; font-weight:600; }
+  #report-content .info { color:#38bdf8; font-weight:600; }
+  .report-grid { display:grid; grid-template-columns: 1fr 270px; gap:14px; align-items:start; }
+  .report-progress-panel { border:1px solid var(--border); border-radius:8px; padding:14px; background:#0b1220; min-height:120px; }
+  .report-progress-panel h4 { margin:0 0 10px; font-size:0.9rem; }
+  .rp-state { display:flex; align-items:center; gap:8px; font-size:0.82rem; color:var(--muted); margin-bottom:10px; }
+  .rp-bar { height:8px; border-radius:99px; background:#0f172a; overflow:hidden; margin-bottom:10px; }
+  .rp-bar > span { display:block; height:100%; width:0; background:#38bdf8; border-radius:99px; transition:width .5s; }
+  .rp-bar.indeterminate > span { width:35%; animation:report-slide 1.2s linear infinite; }
+  .rp-line { display:flex; justify-content:space-between; gap:8px; font-size:0.8rem; margin-bottom:5px; }
+  .rp-line span:first-child { color:var(--muted); }
+  .rp-path { font-size:0.72rem; color:var(--muted); word-break:break-all; margin-top:8px; }
+  @media (max-width: 900px) { .report-grid { grid-template-columns: 1fr; } }
+  .profile-btn { position: relative; padding: 9px 15px; font-size: 0.88rem; opacity: 0.72; border: 2px solid transparent; transition: all 0.2s ease; }
+  .profile-btn-xs { padding: 10px 12px; font-size: 0.92rem; }
+  .profile-btn:hover { opacity: 0.95; }
+  .profile-btn.active-profile { opacity: 1; border: 2px solid #ffffff; box-shadow: 0 0 18px rgba(255,255,255,0.28); transform: translateY(-1px); }
+  .brightness-btn { opacity: 0.72; border: 2px solid var(--border); padding: 6px 13px; transition: all 0.2s ease; }
+  .brightness-btn:hover { opacity: 0.95; background: #334155; }
+  .brightness-btn.active-profile { opacity: 1; border: 2px solid #ffffff; box-shadow: 0 0 18px rgba(255,255,255,0.28); transform: translateY(-1px); }
+  .active-badge { padding: 6px 14px; border-radius: 99px; font-size: 0.85rem; font-weight: 700; letter-spacing: 0.4px; }
+  .badge-eco { background: rgba(16,185,129,0.2); color: #34d399; border: 1px solid #10b981; }
+  .badge-balance { background: rgba(59,130,246,0.2); color: #60a5fa; border: 1px solid #3b82f6; }
+  .badge-perf { background: rgba(245,158,11,0.2); color: #fbbf24; border: 1px solid #f59e0b; }
+  .badge-custom { background: rgba(148,163,184,0.2); color: #cbd5e1; border: 1px solid #64748b; }
+  .thermal-panel { margin-top:10px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:#0f172a; }
+  .thermal-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+  .thermal-head-left { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .thermal-title { font-size:0.9rem; font-weight:700; color:#e2e8f0; }
+  .thermal-badge { padding:4px 10px; border-radius:99px; font-size:0.78rem; font-weight:700; letter-spacing:0.2px; border:1px solid; white-space:nowrap; }
+  .thermal-badge.on { background:rgba(16,185,129,0.18); color:#34d399; border-color:#10b981; }
+  .thermal-badge.hot { background:rgba(239,68,68,0.22); color:#fca5a5; border-color:#ef4444; }
+  .thermal-badge.off { background:rgba(148,163,184,0.18); color:#cbd5e1; border-color:#64748b; }
+  .thermal-toggle { display:inline-flex; align-items:center; gap:6px; margin:0; font-size:0.8rem; color:var(--text); cursor:pointer; }
+  .thermal-toggle input { width:auto; margin:0; cursor:pointer; }
+  .thermal-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+  .thermal-band { min-width:0; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:#111c33; display:flex; flex-direction:column; gap:6px; }
+  .thermal-band h4 { margin:0; font-size:0.8rem; color:#e2e8f0; }
+  .thermal-band-sub { color:var(--muted); font-size:0.72rem; line-height:1.25; }
+  .thermal-fields { display:flex; gap:8px; flex-wrap:wrap; }
+  .thermal-field { display:flex; align-items:center; gap:6px; margin:0; font-size:0.75rem; color:var(--muted); min-width:0; }
+  .thermal-field input, .thermal-field select { padding:5px 7px; border-radius:6px; border:1px solid var(--border); background:#0f172a; color:var(--text); font-size:0.8rem; min-width:0; }
+  .thermal-field input[type="number"] { width:70px; }
+  .thermal-field select { flex:1; }
+  .thermal-actions { display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; margin-top:8px; }
+  .thermal-last { color:var(--muted); font-size:0.72rem; }
+  .thermal-last-change { display:flex; flex-direction:column; justify-content:center; gap:1px; min-width:0; line-height:1.2; }
+  .thermal-last-main { color:#cbd5e1; font-size:0.72rem; font-weight:600; white-space:nowrap; }
+  .thermal-last-detail { color:var(--muted); font-size:0.68rem; white-space:nowrap; }
+  .thermal-history { display:flex; align-items:center; justify-content:flex-end; gap:10px; flex:1 1 360px; min-width:260px; }
+  .thermal-history-chart { flex:1 1 auto; min-width:140px; display:flex; align-items:center; }
+  .thermal-history-bar { display:flex; align-items:stretch; width:100%; height:24px; border-radius:7px; overflow:hidden; background:#111c33; border:1px solid rgba(148,163,184,0.28); box-shadow:inset 0 1px 0 rgba(255,255,255,0.04); }
+  .thermal-history-seg { height:100%; min-width:2px; transition:width 0.35s ease, filter 0.15s ease; }
+  .thermal-history-seg:hover { filter:brightness(1.18); }
+  .thermal-history-seg.cat-performance { background:#f59e0b; }
+  .thermal-history-seg.cat-balanced { background:#3b82f6; }
+  .thermal-history-seg.cat-eco { background:#10b981; }
+  .thermal-history-summary { flex:0 0 auto; min-width:190px; margin-right:12px; display:flex; flex-direction:column; align-items:flex-end; gap:3px; text-align:right; }
+  .thermal-history-title { color:#cbd5e1; font-size:0.68rem; font-weight:700; letter-spacing:0.3px; white-space:nowrap; }
+  .thermal-history-legend { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:4px 9px; color:var(--muted); font-size:0.66rem; white-space:nowrap; }
+  .thermal-history-legend b { color:#e2e8f0; font-weight:600; }
+  .th-dot { display:inline-block; width:7px; height:7px; margin-right:4px; border-radius:50%; vertical-align:middle; }
+  .th-dot.cat-performance { background:#f59e0b; }
+  .th-dot.cat-balanced { background:#3b82f6; }
+  .th-dot.cat-eco { background:#10b981; }
+  @media (max-width: 1100px) {
+    .thermal-last-main, .thermal-last-detail { white-space:normal; }
+    .thermal-history { flex:1 1 100%; width:100%; justify-content:flex-start; flex-wrap:wrap; }
+    .thermal-history-chart { flex:1 1 100%; }
+    .thermal-history-summary { flex:1 1 100%; min-width:0; margin-right:0; flex-direction:row; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 10px; text-align:left; }
+    .thermal-history-legend { justify-content:flex-start; }
+  }
+  @media (max-width: 900px) { .thermal-grid { grid-template-columns:1fr; } }
+  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 15px 0; }
+  @media (max-width: 750px) { .modes { grid-template-columns: 1fr; } }
+  .mode-box { border: 2px solid var(--border); border-radius: 10px; padding: 12px 14px; cursor: pointer; background: #0f172a; }
+  .mode-box.selected { border-color: var(--primary); background: rgba(59, 130, 246, 0.12); }
+  .mode-box h4 { margin: 0 0 4px 0; font-size: 1rem; }
+  .mode-box p { margin: 0; font-size: 0.85rem; line-height: 1.25; color: var(--muted); }
+  pre.terminal { background: #020617; color: #4ade80; padding: 16px; border-radius: 8px; border: 1px solid var(--border); height: 280px; overflow-y: auto; font-size: 0.88rem; white-space: pre-wrap; margin: 0; }
+  .cron-box { background: #020617; color: #fbbf24; padding: 12px; border-radius: 8px; border: 1px solid var(--border); font-family: monospace; font-size: 0.85rem; word-break: break-all; margin-top: 8px; }
+  .cron-fields { display:flex; gap:12px; flex-wrap:wrap; margin-top:16px; }
+  .cron-fields label { display:flex; flex-direction:column; gap:5px; font-size:0.82rem; color:var(--muted); }
+  .cron-fields input, .cron-fields select { padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:#0f172a; color:var(--text); font-size:0.9rem; }
+  .stat-box { background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+  .disk-rows, .disk-group { display:flex; flex-direction:column; gap:6px; }
+  .disk-group + .disk-group { margin-top:18px; }
+  .disk-group-title { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:0 0 2px; font-size:0.9rem; font-weight:700; color:#e2e8f0; }
+  .disk-row { display:grid; grid-template-columns:minmax(190px,1.55fr) minmax(160px,2fr) 42px minmax(145px,1.2fr) minmax(160px,1.3fr); align-items:center; gap:12px; padding:5px 12px; border:1px solid var(--border); border-radius:7px; background:#0f172a; font-size:0.86rem; }
+  .disk-row-path { color:#e2e8f0; font-weight:600; overflow-wrap:anywhere; }
+  .disk-row-bar { height:11px; border:1px solid rgba(148,163,184,0.45); border-radius:5px; background:#1e293b; overflow:hidden; }
+  .disk-row-bar-fill { height:100%; background:var(--primary); transition:width 0.4s; }
+  .disk-row-pct { color:#60a5fa; font-weight:700; text-align:right; font-variant-numeric:tabular-nums; }
+  .disk-row-free { color:#cbd5e1; white-space:nowrap; }
+  .disk-row-used { color:#cbd5e1; text-align:right; white-space:nowrap; }
+  .disk-section { margin-top:20px; }
+  .disk-section-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:nowrap; height:28px; margin-bottom:8px; }
+  .disk-section-head h4 { flex:0 0 auto; margin:0; font-size:0.95rem; font-weight:700; line-height:1.2; color:#e2e8f0; white-space:nowrap; }
+  .disk-section-note { min-width:0; overflow:hidden; color:var(--muted); font-size:0.75rem; font-weight:400; line-height:1.2; text-overflow:ellipsis; white-space:nowrap; }
+  .disk-compact-btn { display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; height:26px; padding:0 10px; font-size:0.75rem; line-height:1; white-space:nowrap; }
+  .smart-row { display:grid; grid-template-columns:minmax(85px,0.85fr) minmax(160px,1.7fr) minmax(130px,1fr) minmax(70px,0.55fr) 54px; align-items:center; gap:12px; padding:5px 12px; border:1px solid var(--border); border-radius:7px; background:#0f172a; font-size:0.86rem; }
+  .smart-device { color:#e2e8f0; font-weight:600; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .smart-model { overflow:hidden; color:#cbd5e1; text-overflow:ellipsis; white-space:nowrap; }
+  .smart-hours, .smart-temp { color:#cbd5e1; font-variant-numeric:tabular-nums; }
+  .smart-stale { color:#f59e0b; font-style:normal; font-size:0.72rem; white-space:nowrap; }
+  .smart-temp { text-align:right; white-space:nowrap; }
+  .smart-badge { justify-self:end; padding:2px 9px; border-radius:6px; font-size:0.72rem; font-weight:700; background:rgba(148,163,184,0.18); color:#cbd5e1; white-space:nowrap; }
+  .smart-badge.ok { background:rgba(16,185,129,0.35); color:#a7f3d0; }
+  .smart-badge.warn { background:rgba(239,68,68,0.3); color:#fca5a5; }
+  .smart-note { margin-top:6px; color:var(--muted); font-size:0.75rem; }
+  .disk-io-row { display:grid; grid-template-columns:minmax(150px,1.25fr) minmax(100px,0.75fr) minmax(170px,1.3fr) minmax(170px,1.3fr) minmax(140px,1.15fr); align-items:center; gap:12px; padding:5px 12px; border:1px solid var(--border); border-radius:7px; background:#0f172a; font-size:0.86rem; }
+  .disk-io-name { color:#e2e8f0; font-weight:600; overflow-wrap:anywhere; }
+  .disk-io-dev, .disk-io-mount { color:#cbd5e1; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:0.8rem; overflow-wrap:anywhere; }
+  .disk-io-rate { color:#e2e8f0; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .disk-io-rate strong { color:#e2e8f0; }
+  .disk-bottom-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px; align-items:start; margin-top:20px; }
+  .disk-bottom-grid .disk-section { margin-top:0; min-width:0; }
+  @media (min-width: 1381px) {
+    .disk-bottom-grid .smart-row, .disk-bottom-grid .disk-io-row { height:30px; min-height:30px; align-items:center; padding:0 8px; line-height:1.15; font-size:0.8rem; }
+    .disk-bottom-grid .smart-row { grid-template-columns:minmax(58px,0.65fr) minmax(0,1.8fr) 122px 44px 46px; gap:6px; }
+    .disk-bottom-grid .smart-row > * { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .disk-bottom-grid .disk-io-row { grid-template-columns:minmax(100px,1fr) 86px 122px 132px minmax(116px,1.2fr); gap:6px; }
+    .disk-bottom-grid .disk-io-dev, .disk-bottom-grid .disk-io-mount { font-size:0.72rem; }
+    .disk-bottom-grid .disk-io-name, .disk-bottom-grid .disk-io-dev, .disk-bottom-grid .disk-io-mount { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; overflow-wrap:normal; }
+  }
+  @media (max-width: 1380px) {
+    .disk-bottom-grid { grid-template-columns:1fr; gap:0; }
+    .disk-bottom-grid .disk-section { margin-top:20px; }
+  }
+  @media (max-width: 1000px) {
+    .disk-row { grid-template-columns:1fr auto; gap:5px 10px; }
+    .disk-row-path { grid-column:1; grid-row:1; }
+    .disk-row-used { grid-column:2; grid-row:1; }
+    .disk-row-bar { grid-column:1 / -1; grid-row:2; }
+    .disk-row-pct { grid-column:1; grid-row:3; text-align:left; }
+    .disk-row-free { grid-column:2; grid-row:3; text-align:right; }
+    .smart-row { grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; }
+    .smart-device { grid-column:1; grid-row:1; }
+    .smart-badge { grid-column:2; grid-row:1; }
+    .smart-model { grid-column:1 / -1; grid-row:2; white-space:normal; overflow:visible; overflow-wrap:anywhere; }
+    .smart-hours { grid-column:1; grid-row:3; }
+    .smart-temp { grid-column:2; grid-row:3; }
+    .disk-io-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:4px 10px; }
+    .disk-io-name { grid-column:1; grid-row:1; }
+    .disk-io-dev { grid-column:2; grid-row:1; text-align:right; }
+    .disk-io-read { grid-column:1; grid-row:2; }
+    .disk-io-write { grid-column:2; grid-row:2; }
+    .disk-io-mount { grid-column:1 / -1; grid-row:3; }
+  }
+  .stat-label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat-val { font-size: 1.18rem; font-weight: 700; margin-top: 4px; color: #38bdf8; }
+  .stat-sub { margin-top: 2px; color: var(--muted); font-size: 0.72rem; }
+  .grid-stats .stat-box { min-width: 0; height: 82px; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+  .container-monitor { margin: 8px 0 16px; }
+  .container-monitor-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; color: #e2e8f0; font-size: 0.9rem; }
+  .container-monitor-heading span { color: var(--muted); font-size: 0.75rem; font-weight: 400; }
+  .container-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .container-metric { min-width: 0; padding: 9px 12px; border: 1px solid var(--border); border-radius: 9px; background: #0f172a; }
+  .container-metric span { display: block; color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.3px; }
+  .container-metric strong { display: block; margin-top: 3px; overflow: hidden; color: #38bdf8; font-size: 1.08rem; text-overflow: ellipsis; white-space: nowrap; }
+  .gpu-layout { align-items: stretch; }
+  .gpu-layout > .gpu-chart-box { grid-column: 1 / 4; margin: 0; }
+  .gpu-layout > .profile-box { display: flex; flex-direction: column; justify-content: center; }
+  @media (max-width: 1200px) {
+    .stats-and-cores { grid-template-columns: 1fr; }
+    .grid-stats { grid-column: 1; grid-row: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: 82px; }
+    .core-usage-card { grid-column: 1; grid-row: auto; height: auto; }
+    .core-usage-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; grid-auto-rows: auto; }
+  }
+  @media (max-width: 900px) { .grid-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .container-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gpu-layout > .gpu-chart-box, .gpu-layout > .profile-box { grid-column: 1 / -1; } }
+  .gpu-chart-box { margin: 18px 0 22px; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: #0f172a; }
+  .gpu-chart-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; color: #e2e8f0; font-size: 0.92rem; }
+  .gpu-chart-heading span { color: #38bdf8; font-variant-numeric: tabular-nums; }
+  #gpu-chart { display: block; width: 100%; height: 127px; }
+  .gpu-chart-note { margin-top: 6px; color: var(--muted); font-size: 0.78rem; }
+  @media (max-width: 560px) { #gpu-chart { height: 107px; } .gpu-chart-heading { align-items: flex-start; flex-direction: column; } }
+  @media (max-width: 600px) {
+    body { padding: 10px; }
+    .container { width: 100%; }
+    .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-bottom: 12px; }
+    .tab { min-width: 0; padding: 10px 8px; font-size: 0.78rem; line-height: 1.25; text-align: center; }
+    .tab:nth-child(7) { grid-column: 1 / -1; }
+    .tabs-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    #power-progress { min-width: 0; overflow-wrap: anywhere; font-size: 0.72rem; }
+    .tabs-actions .btn { min-height: 42px; padding: 8px 10px; }
+    #home-edit-toggle { margin-left: auto; }
+    #power-menu-toggle { display: inline-flex; min-height: 42px; }
+    #power-actions { display: none; flex-basis: 100%; gap: 7px; }
+    #power-actions.open { display: flex; }
+    #power-actions .btn { flex: 1; }
+    .card { padding: 14px; margin-bottom: 12px; }
+    .card h3 { font-size: 1rem; }
+    .grid-stats { grid-column: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(82px, auto); }
+    .grid-stats .stat-box { height: auto; min-height: 82px; padding: 8px 10px; }
+    .grid-stats .stat-val { font-size: 1.05rem; }
+    .core-usage-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+    .disk-row, .smart-row, .disk-io-row { padding: 5px 10px; }
+    #duplicates-results { height: 45vh !important; min-height: 180px; }
+    #tab-duplicates .browser-list { max-height: 32vh; }
+    #tab-trash .card > div[style*="display:flex"] .btn { flex: 1 1 100%; min-height: 44px; }
+    #tab-trash .card > div[style*="display:flex"] { flex-wrap: wrap; }
+    #tab-setup .grid-2 > div .btn { min-height: 44px; }
+  }
+  .home-edit-btns { display:none; gap:4px; margin-left:auto; }
+  .home-editing .home-edit-btns { display:flex; }
+  .home-mini-btn { background:#0f172a; border:1px solid var(--border); color:var(--text); border-radius:6px; padding:3px 6px; font-size:0.72rem; cursor:pointer; }
+  .home-mini-btn:hover { background:var(--primary); }
+  .home-add-btn { display:none; width:100%; margin-top:10px; padding:8px; border:1px dashed var(--border); border-radius:9px; background:transparent; color:var(--muted); cursor:pointer; font-weight:600; }
+  .home-editing .home-add-btn { display:block; }
+  .home-footer-bar { display:flex; justify-content:flex-end; margin-top:10px; }
+  .hm-modal { display:none; position:fixed; inset:0; background:rgba(2,6,23,0.78); z-index:9999; place-items:center; }
+  .hm-modal.open { display:grid; }
+  .hm-box { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; width:92%; max-width:420px; display:grid; gap:10px; }
+  .hm-box input, .hm-box select { width:100%; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:#0f172a; color:var(--text); }
+  .hm-ssh-toggle { display:flex; align-items:center; gap:8px; font-size:0.84rem; color:var(--text); cursor:pointer; }
+  .hm-box .hm-ssh-toggle input { width:auto; margin:0; padding:0; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="tabs">
+    <div class="tab active" onclick="showTab('home', this)">Home</div>
+    <div class="tab" onclick="showTab('cpu', this)">1. Profili CPU &amp; Sistema</div>
+    <div class="tab" onclick="showTab('backup', this)">2. Prepara Script</div>
+    <div class="tab" onclick="showTab('disks', this)">3. Stato Dischi</div>
+    <div class="tab" onclick="showTab('reports', this)">4. Report</div>
+    <div class="tab" onclick="showTab('trash', this)">5. Cestini</div>
+    <div class="tab" onclick="showTab('setup', this)">6. Post-Installazione &amp; Tuning</div>
+    <div class="tab" onclick="showTab('duplicates', this)">7. File duplicati</div>
+    <div class="tabs-actions">
+      <div id="status-pill" style="display:inline-flex; align-items:center; gap:5px; font-size:0.8rem; font-weight:600; white-space:nowrap;" title="Stato del sistema"><span style="color:var(--muted);">Stato</span><span id="status-dot" style="display:inline-block; width:9px; height:9px; border-radius:50%; background:#10b981;"></span><span id="status-text" style="color:#10b981;">Pronto</span></div>
+      <span class="app-version" title="Versione service_zima">v__APP_VERSION__</span>
+      <span id="power-progress" aria-live="polite"></span>
+      <button id="home-edit-toggle" class="btn btn-outline btn-sm" title="Modifica Home" onclick="toggleHomeEdit()">⚙️</button>
+      <span id="power-actions">
+        <button id="power-reboot" class="btn btn-outline btn-sm" onclick="requestPowerAction('reboot')">Riavvia</button>
+        <button id="poweroff" class="btn btn-danger btn-sm" onclick="requestPowerAction('poweroff')">Spegni</button>
+      </span>
+      <button id="power-menu-toggle" class="btn btn-outline btn-sm" title="Azioni sistema" aria-expanded="false" onclick="togglePowerMenu()">⋯</button>
+    </div>
+  </div>
+
+  <div id="tab-edit-bar" style="display:none;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px;">
+    <div style="font-weight:700;margin-bottom:8px;font-size:0.88rem;">Ordine e nomi delle schede superiori:</div>
+    <div id="tab-edit-list" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+  </div>
+<div id="tab-home" class="panel active">
+    <section id="home-dk" class="home-dk" aria-label="Telemetria Docker">
+      <div class="home-dk-head"><strong>Docker</strong><span id="home-dk-status">Lettura...</span></div>
+      <div class="home-dk-summary">
+        <div class="home-dk-metric" data-metric="run">
+          <div class="home-dk-label">RUN</div>
+          <div class="home-dk-value" id="home-dk-run-value">--</div>
+          <div class="home-dk-sub" id="home-dk-run-sub">attivi / totali</div>
+          <div class="home-dk-bar"><span id="home-dk-run-bar"></span></div>
+        </div>
+        <div class="home-dk-metric" data-metric="health">
+          <div class="home-dk-label">HEALTH</div>
+          <div class="home-dk-value" id="home-dk-health-value">--</div>
+          <div class="home-dk-sub" id="home-dk-health-sub">healthy / healthcheck</div>
+          <div class="home-dk-bar"><span id="home-dk-health-bar"></span></div>
+        </div>
+        <div class="home-dk-metric" data-metric="wud">
+          <div class="home-dk-label">WUD</div>
+          <div class="home-dk-value" id="home-dk-wud-value">--</div>
+          <div class="home-dk-sub" id="home-dk-wud-sub">aggiornamenti</div>
+          <div class="home-dk-bar"><span id="home-dk-wud-bar"></span></div>
+        </div>
+        <div class="home-dk-metric" data-metric="ram" title="RAM attiva dei container (Page Cache esclusa, come docker stats)">
+          <div class="home-dk-label">RAM</div>
+          <div class="home-dk-value" id="home-dk-ram-value">--</div>
+          <div class="home-dk-sub" id="home-dk-ram-sub">container</div>
+          <div class="home-dk-bar"><span id="home-dk-ram-bar"></span></div>
+        </div>
+        <div class="home-dk-metric" data-metric="cpu">
+          <div class="home-dk-label">CPU</div>
+          <div class="home-dk-value" id="home-dk-cpu-value">--</div>
+          <div class="home-dk-sub" id="home-dk-cpu-sub">uso container</div>
+          <div class="home-dk-bar"><span id="home-dk-cpu-bar"></span></div>
+        </div>
+      </div>
+      <div class="home-dk-section-head" id="home-dk-main-head">APPLICAZIONI PRINCIPALI (0)</div>
+      <div id="home-dk-cards" class="home-dk-cards"></div>
+      <div id="home-dk-support" class="home-dk-support" hidden>
+        <button type="button" class="home-dk-support-head" id="home-dk-support-toggle" onclick="toggleHomeDkSupport()" aria-expanded="true" aria-controls="home-dk-support-cards">
+          <span class="home-dk-support-arrow" id="home-dk-support-arrow" aria-hidden="true">▾</span>
+          <span id="home-dk-support-title">SERVIZI DI SUPPORTO / INFRASTRUTTURA (0)</span>
+        </button>
+        <div id="home-dk-support-cards" class="home-dk-cards home-dk-support-cards"></div>
+      </div>
+    </section>
+    <div class="home-grid" id="home-grid-container"></div>
+    
+  </div>
+  <div id="hm-modal" class="hm-modal" onclick="if(event.target===this) closeHomeModal()">
+    <div class="hm-box">
+      <h3 id="hm-title" style="margin:0;">Collegamento</h3>
+      <input id="hm-name" placeholder="Nome (es. Plex)">
+      <input id="hm-url" placeholder="URL (es. http://127.0.0.132:32400)">
+      <label class="hm-ssh-toggle"><input type="checkbox" id="hm-ssh-enabled" onchange="updateHmSshFields()"> Mostra pulsante SSH</label>
+      <div id="hm-ssh-target-wrap" style="display:none;">
+        <input id="hm-ssh-target" placeholder="Target SSH (es. 192.168.1.132:7681 o http://host:7681)">
+        <div class="stat-sub" style="margin-top:4px;">Vuoto = host dell'URL sulla porta 7681 (ttyd)</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div class="home-icon" style="flex:0 0 36px;width:36px;height:36px;"><img id="hm-preview" style="width:28px;height:28px;display:none;"><span id="hm-prev-fb" class="home-icon-fallback">?</span></div>
+        <select id="hm-icon" onchange="updateHmPreview()" style="flex:1;"></select>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <input id="hm-dl-name" placeholder="Scarica da DashboardIcons (es. zima-os, nexterm)" style="flex:1;font-size:0.82rem;">
+        <button id="hm-dl-btn" type="button" class="btn btn-outline btn-sm" onclick="downloadHmIcon()">Scarica</button>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+        <button class="btn btn-outline btn-sm" onclick="closeHomeModal()">Annulla</button>
+        <button class="btn btn-sm" onclick="saveHomeModal()">Salva</button>
+      </div>
+    </div>
+  </div>
+  <!-- TAB 1: PROFILI CPU & SISTEMA -->
+  <div id="tab-cpu" class="panel">
+    <div class="card">
+      <h3>
+        <span>Telemetria Sistema e Profili Energetici CPU</span>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span id="cpu-active-badge" class="active-badge badge-custom">RILEVAMENTO...</span>
+          <button class="btn btn-sm btn-outline" onclick="loadCpu()">Aggiorna Sensori</button>
+        </div>
+      </h3>
+
+      <div class="stats-and-cores">
+      <div class="grid-stats">
+        <div class="stat-box"><div class="stat-label">Uso CPU</div><div class="stat-val" id="cpu-usage">--</div></div>
+        <div class="stat-box"><div class="stat-label">Memoria RAM</div><div class="stat-val" id="cpu-ram">--</div></div>
+        <div class="stat-box"><div class="stat-label">Uso GPU Intel</div><div class="stat-val" id="cpu-gpu">--</div></div>
+        <div class="stat-box"><div class="stat-label">Tempo Attivita (Uptime)</div><div class="stat-val" id="cpu-uptime">--</div></div>
+        <div class="stat-box"><div class="stat-label">Temperatura CPU</div><div class="stat-val" id="cpu-temp">--</div></div>
+        <div class="stat-box"><div class="stat-label">Frequenza Media</div><div class="stat-val" id="cpu-freq">--</div></div>
+        <div class="stat-box"><div class="stat-label">Turbo Boost</div><div class="stat-val" id="cpu-turbo">--</div></div>
+        <div class="stat-box"><div class="stat-label">Profilo EPP Attivo</div><div class="stat-val" id="cpu-epp">--</div></div>
+        <div class="stat-box"><div class="stat-label">Power Limit (PL1 / PL2)</div><div class="stat-val" id="cpu-power">--</div></div>
+        <div class="stat-box"><div class="stat-label">Batteria</div><div class="stat-val" id="cpu-battery">--</div><div class="stat-sub" id="cpu-battery-state">Stato non rilevato</div></div>
+      </div>
+      <div class="core-usage-card">
+        <div class="core-usage-title">Utilizzo per core</div>
+        <div id="cpu-core-list" class="core-usage-list"><span class="stat-sub">Rilevamento...</span></div>
+      </div>
+      </div>
+
+      <div class="container-monitor">
+        <div class="container-monitor-heading"><strong>Container Docker</strong><span id="docker-status">Lettura statistiche...</span></div>
+        <div class="container-metrics">
+          <div class="container-metric"><span>Attivi / totali</span><strong id="docker-count">--</strong></div>
+          <div class="container-metric"><span>CPU complessiva</span><strong id="docker-cpu">--</strong></div>
+          <div class="container-metric" title="RAM attiva dei container (Page Cache esclusa, come docker stats)"><span>RAM attiva</span><strong id="docker-memory">--</strong></div>
+          <div class="container-metric" title="Container con più RAM attiva (Page Cache esclusa)"><span>Più memoria</span><strong id="docker-top">--</strong></div>
+        </div>
+      </div>
+
+      <div class="container-metrics gpu-layout">
+        <div class="gpu-chart-box">
+          <div class="gpu-chart-heading"><strong>Utilizzo GPU Intel (Glances) - ultimi 5 minuti</strong><span id="gpu-chart-latest">In attesa di letture</span></div>
+          <canvas id="gpu-chart" role="img" aria-label="Grafico dell'utilizzo stimato della GPU Intel negli ultimi cinque minuti"></canvas>
+        </div>
+        <div class="container-metric profile-box">
+          <span>Profilo energetico</span>
+          <div style="flex:1; display:flex; flex-direction:column; justify-content:space-evenly; gap:8px; margin-top:8px;">
+            <button id="btn-prof-eco" data-profile="eco" data-label="Eco / Silenzioso (Turbo OFF + Power)" class="btn btn-success profile-btn profile-btn-xs" onclick="applyCpu('eco')">Eco</button>
+            <button id="btn-prof-balance" data-profile="balance" data-label="Balance 15W/25W (Turbo ON + Balance)" class="btn profile-btn profile-btn-xs" onclick="applyCpu('balance')">Balance</button>
+            <button id="btn-prof-performance" data-profile="performance" data-label="Performance (Massima Potenza)" class="btn btn-warn profile-btn profile-btn-xs" onclick="applyCpu('performance')">Performance</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="thermal-panel" id="thermal-panel">
+        <div class="thermal-head">
+          <div class="thermal-head-left">
+            <span class="thermal-title">Regolatore Termico Automatico</span>
+            <span id="thermal-badge" class="thermal-badge off">AUTO TERMICO: MANUALE</span>
+          </div>
+          <label class="thermal-toggle" title="Controlla ogni 3 s la temperatura CPU (coretemp_package_id_0 o sensore CPU di fallback, esclusi NVMe/disco)">
+            <input type="checkbox" id="thermal-enabled" onchange="toggleThermalAuto(this.checked)">
+            Modalità Automatica Termica
+          </label>
+        </div>
+        <div class="thermal-grid">
+          <div class="thermal-band">
+            <h4>Fascia 1 — Fresco</h4>
+            <div class="thermal-band-sub">Attiva il profilo preferito sotto la soglia di ingresso Carico; rientra dalla Fascia 2 sotto la soglia di rientro (isteresi min. 4°C).</div>
+            <label class="thermal-field">Profilo preferito
+              <select id="thermal-profile-cool" onchange="markThermalDirty()">
+                <option value="eco">Eco / Powersave</option>
+                <option value="balance">Bilanciato (balance_power)</option>
+                <option value="performance">Performance</option>
+              </select>
+            </label>
+          </div>
+          <div class="thermal-band">
+            <h4>Fascia 2 — Carico sostenuto</h4>
+            <div class="thermal-band-sub">Forza il profilo scelto (default Bilanciato) tra le soglie di Carico e Protezione; rientro in Fascia 1 sotto la soglia di rientro.</div>
+            <div class="thermal-fields">
+              <label class="thermal-field">Ingresso °C <input type="number" id="thermal-warm-enter" min="20" max="110" step="0.5" oninput="markThermalDirty()"></label>
+              <label class="thermal-field">Rientro °C <input type="number" id="thermal-warm-exit" min="20" max="110" step="0.5" oninput="markThermalDirty()"></label>
+            </div>
+            <label class="thermal-field">Profilo
+              <select id="thermal-profile-warm" onchange="markThermalDirty()">
+                <option value="eco">Eco / Powersave</option>
+                <option value="balance">Bilanciato (balance_power)</option>
+                <option value="performance">Performance</option>
+              </select>
+            </label>
+          </div>
+          <div class="thermal-band">
+            <h4>Fascia 3 — Protezione termica</h4>
+            <div class="thermal-band-sub">Attiva il profilo scelto (default Eco / Powersave, Turbo OFF) al raggiungimento della soglia di Protezione; rientro in Fascia 2 sotto la soglia di rientro.</div>
+            <div class="thermal-fields">
+              <label class="thermal-field">Ingresso °C <input type="number" id="thermal-hot-enter" min="20" max="110" step="0.5" oninput="markThermalDirty()"></label>
+              <label class="thermal-field">Rientro °C <input type="number" id="thermal-hot-exit" min="20" max="110" step="0.5" oninput="markThermalDirty()"></label>
+            </div>
+            <label class="thermal-field">Profilo
+              <select id="thermal-profile-hot" onchange="markThermalDirty()">
+                <option value="eco">Eco / Powersave</option>
+                <option value="balance">Bilanciato (balance_power)</option>
+                <option value="performance">Performance</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="thermal-actions">
+          <button class="btn btn-sm btn-primary" onclick="saveThermalPolicy()">Salva politica termica</button>
+          <span id="thermal-save-msg" class="thermal-last"></span>
+          <div id="thermal-last-change" class="thermal-last-change" title="">
+            <span id="thermal-last-main" class="thermal-last-main">Ultimo cambio automatico: --</span>
+            <span id="thermal-last-detail" class="thermal-last-detail"></span>
+          </div>
+          <div class="thermal-history" id="thermal-history-24h" aria-label="Profili CPU nelle ultime 24 ore">
+            <div class="thermal-history-chart">
+              <div class="thermal-history-bar" id="thermal-history-bar"></div>
+            </div>
+            <div class="thermal-history-summary">
+              <div class="thermal-history-title" id="thermal-history-title">PROFILI 24H • 0 cambi</div>
+              <div class="thermal-history-legend" id="thermal-history-legend">
+                <span><span class="th-dot cat-performance"></span>Perf: <b id="thermal-pct-performance">0%</b></span>
+                <span><span class="th-dot cat-balanced"></span>Bil: <b id="thermal-pct-balanced">0%</b></span>
+                <span><span class="th-dot cat-eco"></span>Eco: <b id="thermal-pct-eco">0%</b></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="container-metrics" style="margin-top:10px;">
+        <div class="container-metric" style="grid-column:1/-1; display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:6px 12px;">
+          <span style="display:inline-flex; align-items:center; gap:6px; margin:0;">Luminosità schermo <strong id="brightness-value" style="display:inline; margin:0;">--</strong></span>
+          <input id="brightness-slider" type="range" min="0" max="100" step="1" value="50" aria-label="Luminosità schermo" oninput="document.getElementById('brightness-value').innerText = this.value + '%'" onchange="setBrightness(this.value)" style="flex:1; min-width:150px; margin:0;">
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="btn btn-sm btn-outline brightness-btn" data-brightness="0" onclick="setBrightness(0)">Off</button>
+            <button class="btn btn-sm btn-outline brightness-btn" data-brightness="10" onclick="setBrightness(10)">10%</button>
+            <button class="btn btn-sm btn-outline brightness-btn" data-brightness="25" onclick="setBrightness(25)">25%</button>
+            <button class="btn btn-sm btn-outline brightness-btn" data-brightness="50" onclick="setBrightness(50)">50%</button>
+            <button class="btn btn-sm btn-outline brightness-btn" data-brightness="75" onclick="setBrightness(75)">75%</button>
+            <button class="btn btn-sm btn-outline brightness-btn" data-brightness="100" onclick="setBrightness(100)">100%</button>
+          </div>
+        </div>
+      </div>
+
+      <pre class="terminal" id="cpu-out" style="height:130px;display:none;"></pre>
+    </div>
+  </div>
+
+  <!-- TAB 2: BACKUP -->
+  <div id="tab-backup" class="panel">
+    <div class="grid-2">
+      <div class="card">
+        <h3>1. Cartella Origine <button class="btn btn-sm btn-outline" onclick="browse('src', '')">Dischi</button></h3>
+        <div class="path-bar" id="src-path">Seleziona un disco...</div>
+        <div class="browser-list" id="src-list"></div>
+      </div>
+      <div class="card">
+        <h3>2. Cartella Destinazione
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-sm btn-success" onclick="createFolder()">+ Nuova Cartella</button>
+            <button class="btn btn-sm btn-outline" onclick="browse('dst', '')">Dischi</button>
+          </div>
+        </h3>
+        <div class="path-bar" id="dst-path">Seleziona un disco...</div>
+        <div class="browser-list" id="dst-list"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>3. Modalita di Operazione</h3>
+      <div class="modes">
+        <div class="mode-box selected" data-mode="backup" onclick="selectMode('backup')">
+          <h4>BACKUP</h4>
+          <p>Copia i file nuovi o aggiornati e mantiene intatti quelli vecchi a destinazione.</p>
+        </div>
+        <div class="mode-box" data-mode="sync" onclick="selectMode('sync')">
+          <h4>SINCRONIZZA</h4>
+          <p>Rende la destinazione identica alla cartella di origine (--delete).</p>
+        </div>
+        <div class="mode-box" data-mode="move" onclick="selectMode('move')">
+          <h4>SPOSTA</h4>
+          <p>Trasferisce tutto a destinazione e rimuove file e cartelle vuote di origine.</p>
+        </div>
+      </div>
+
+      <div class="cron-fields">
+        <label>Nome task
+          <input id="cron-name" placeholder="es. Backup Navidrome">
+        </label>
+        <label>Categoria
+          <input id="cron-category" value="backup">
+        </label>
+        <label>Pianificazione
+          <select id="cron-freq" onchange="updateCronFreq()">
+            <option value="daily">Ogni giorno</option>
+            <option value="weekly">Ogni settimana</option>
+            <option value="custom">Cron personalizzata</option>
+          </select>
+        </label>
+        <label id="cron-time-wrap">Ora
+          <input id="cron-time" type="time" value="03:00">
+        </label>
+        <label id="cron-dow-wrap" style="display:none">Giorno
+          <select id="cron-dow">
+            <option value="1">Lunedì</option>
+            <option value="2">Martedì</option>
+            <option value="3">Mercoledì</option>
+            <option value="4">Giovedì</option>
+            <option value="5">Venerdì</option>
+            <option value="6">Sabato</option>
+            <option value="0">Domenica</option>
+          </select>
+        </label>
+        <label id="cron-expr-wrap" style="display:none">Espressione cron
+          <input id="cron-expr" placeholder="0 3 * * *">
+        </label>
+      </div>
+
+      <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:16px;">
+        <button class="btn btn-success" onclick="generateCron()">Genera Script per Cron</button>
+      </div>
+
+      <div id="cron-container" style="display:none; margin-top:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:0.88rem; color:var(--muted);">Script pronto da incollare nel Cron di ZimaOS (avvio in background: il Cron ritorna subito e non interrompe il backup; l'esito reale è nel report in 4. Report):</span>
+          <button class="btn btn-sm" onclick="copyCron()">Copia Comando</button>
+        </div>
+        <div class="cron-box" id="cron-text"></div>
+      </div>
+
+      <div id="json-container" style="display:none; margin-top:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:0.88rem; color:var(--muted);">JSON per <b>Import</b> nell'app Cron (prima verifica se l'Import aggiunge o sostituisce i task):</span>
+          <button class="btn btn-sm btn-success" onclick="downloadJson()">Scarica JSON</button>
+        </div>
+        <div class="cron-box" id="json-text" style="color:#a5f3fc; white-space:pre-wrap;"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- TAB 3: STATO DISCHI -->
+  <div id="tab-disks" class="panel">
+    <div class="card">
+      <div id="disks-container" class="disk-rows"><span class="smart-note">Caricamento...</span></div>
+
+      <div class="disk-bottom-grid">
+        <div class="disk-section">
+          <div class="disk-section-head">
+            <h4>Stato SMART dischi</h4>
+            <button class="btn btn-sm btn-outline disk-compact-btn" onclick="loadSmartStatus(true)">Aggiorna</button>
+          </div>
+          <div id="smart-status-list" class="disk-rows"><span class="smart-note">Lettura stato dischi...</span></div>
+          <div id="smart-status-note" class="smart-note"></div>
+        </div>
+
+        <div class="disk-section">
+          <div class="disk-section-head">
+            <h4>Attività I/O Dischi</h4>
+            <span class="disk-section-note">lettura e scrittura in MB/s, aggiornamento ogni 1 secondo</span>
+          </div>
+          <div id="disk-io-container" class="disk-rows"><span class="smart-note">Rilevamento dischi...</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: REPORT -->
+  <div id="tab-reports" class="panel">
+    <div class="card">
+      <h3>Report Automatici (cartella configurata) <button class="btn btn-sm btn-outline" onclick="loadReports()">Aggiorna Lista</button></h3>
+      <div id="report-buttons" style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;"></div>
+      <div class="report-grid">
+        <pre class="terminal" id="report-content" style="height:420px;">Seleziona un report qui sopra per leggerlo.</pre>
+        <aside class="report-progress-panel">
+          <h4>Backup attivo</h4>
+          <div id="report-progress-body">
+            <span style="color:var(--muted); font-size:0.82rem;">Apri un report in corso per vedere l'avanzamento.</span>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 5: CESTINI -->
+  <div id="tab-trash" class="panel">
+    <div class="card">
+      <h3>Gestione Cestini Nascosti (.trash, .Trash-*, $RECYCLE.BIN)</h3>
+      <p style="color:var(--muted); font-size:0.92rem;">Scansiona e svuota in sicurezza i cestini standard dei dischi locali e USB mantenendo intatte le cartelle principali.</p>
+      <div style="display:flex; gap:12px; margin-bottom:16px;">
+        <button class="btn btn-outline" onclick="scanTrash()">Scansiona Cestini</button>
+        <button class="btn btn-danger" onclick="emptyTrash()">Svuota Tutti i Cestini Adesso</button>
+      </div>
+      <div id="trash-summary" class="trash-summary">Premi Scansiona Cestini per verificare lo spazio occupato.</div>
+      <div id="trash-list" class="trash-list"></div>
+      <pre class="terminal" id="trash-out" style="display:none; height:auto; max-height:220px; margin-top:12px;"></pre>
+    </div>
+  </div>
+
+  <!-- TAB 6: POST-INSTALLAZIONE -->
+  <div id="tab-setup" class="panel">
+    <div class="card">
+      <h3>Kit Post-Installazione ZimaOS (Ripristino Automatico)</h3>
+      <div class="grid-2">
+        <div style="background:#0f172a; border:1px solid #334155; border-radius:10px; padding:18px;">
+          <h4 style="margin:0 0 8px 0;">1. Module Manager (chicohaager)</h4>
+          <p style="color:#94a3b8; font-size:0.88rem;">Installa o aggiorna Module Manager, che permette di nascondere o ripristinare app integrate e gestire moduli sysext. Il progetto indica la versione attuale come verificata su ZimaOS 1.8.0 amd64.</p>
+          <button class="btn btn-success" onclick="runSetup('install_modmanager')">Installa / Aggiorna Module Manager</button>
+        </div>
+        <div style="background:#0f172a; border:1px solid #334155; border-radius:10px; padding:18px;">
+          <h4 style="margin:0 0 8px 0;">2. ZVM-Extra (zima-vm-extras)</h4>
+          <p style="color:#94a3b8; font-size:0.88rem;">Compila e installa ZVM-Extra (VM Extras) come estensione sysext. La compilazione usa il sorgente corrente del repository e verifica il checksum dell'immagine prima di installarla.</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn" onclick="runSetup('install_zvm_extra')">Compila e Installa</button>
+            <button class="btn btn-outline" onclick="runSetup('status_zvm_extra')">Verifica Stato</button>
+            <button class="btn btn-danger btn-sm" onclick="runSetup('uninstall_zvm_extra')">Disinstalla</button>
+          </div>
+        </div>
+        <div style="background:#0f172a; border:1px solid #334155; border-radius:10px; padding:18px;">
+          <h4 style="margin:0 0 8px 0;">3. Ripristina Alias 'backup' e Cartelle</h4>
+          <p style="color:#94a3b8; font-size:0.88rem;">Ricrea il comando rapido <code>backup</code> in <code>/etc/profile.d/backup.sh</code> e verifica tutte le cartelle su <code>Usb_1Tb/Backup</code>.</p>
+          <button class="btn btn-warn" onclick="runSetup('restore_env')">Ripristina Ambiente</button>
+        </div>
+      </div>
+      <h4 style="margin:10px 0 6px 0; font-size:0.95rem;">Output Esecuzione Automatica sull'Host:</h4>
+      <pre class="terminal" id="setup-out" style="height:110px;">Pronto. Clicca su uno dei pulsanti qui sopra per avviare la procedura automatica.</pre>
+    </div>
+  </div>
+  <!-- TAB 7: FILE DUPLICATI -->
+  <div id="tab-duplicates" class="panel">
+    <div class="card">
+      <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:6px;">
+        <h3 style="margin:0;">Confronto file duplicati</h3>
+        <label for="duplicates-scope" style="color:var(--muted); font-size:0.85rem;">Ricerca:</label>
+        <select id="duplicates-scope" class="btn btn-outline" style="padding:7px 12px;" onchange="updateDuplicateScope()"><option value="compare">Confronta due cartelle</option><option value="single">Cerca duplicati in una cartella</option></select>
+      </div>
+      <p style="color:var(--muted); font-size:0.82rem; margin:0 0 8px 0;">Confronta due cartelle o cerca duplicati in una sola: la modalità rapida mostra solo candidati e non consente modifiche.</p>
+      <div class="card" style="margin:12px 0;border:1px solid var(--border);">
+        <h3 style="margin-top:0;margin-bottom:6px;">Scansione notturna NAS</h3>
+        <p style="color:var(--muted);font-size:.8rem;margin:0 0 8px 0;">Sola lettura: non elimina né modifica file.</p>
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+          <label><input type="checkbox" id="nightly-enabled" onchange="markNightlyDirty()"> Pianifica ogni notte</label>
+          <label for="nightly-time">Orario:</label><input id="nightly-time" type="time" value="02:00" class="btn btn-outline" style="padding:7px;" onchange="markNightlyDirty()">
+          <button class="btn btn-outline" onclick="saveNightlyConfig()">Salva pianificazione</button>
+          <button class="btn btn-success" onclick="startNightlyScan()">Avvia ora</button>
+          <button class="btn btn-danger" onclick="cancelNightlyScan()">Ferma</button><div id="nightly-box" style="flex:1;min-width:260px;background:rgba(15,23,42,.65);border:1px solid var(--border);border-radius:8px;padding:7px 12px;display:flex;flex-direction:column;gap:5px;"><div style="display:flex;justify-content:space-between;font-size:.82rem;"><span id="nightly-phase" style="color:var(--text);font-weight:600;">In attesa</span><span id="nightly-pct" style="color:var(--primary);font-weight:700;">0%</span></div><div style="height:6px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden;"><div id="nightly-bar" style="height:100%;width:0%;background:var(--primary);transition:width .35s ease;"></div></div></div>
+        </div>
+        <div id="nightly-status" style="color:var(--muted);margin-top:9px;">Caricamento stato...</div>
+        <div style="margin-top:8px;"><button class="btn btn-sm btn-outline" onclick="toggleNightlyResults()">Mostra risultati ultimo scan</button></div>
+        <pre class="terminal" id="nightly-results" style="display:none;height:260px;margin-top:8px;white-space:pre-wrap;"></pre>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3 id="dup-a-title">Prima cartella <button class="btn btn-sm btn-outline" onclick="browse('dup-a', '')">Dischi</button></h3>
+          <div class="path-bar" id="dup-a-path">Seleziona un disco...</div>
+          <div class="browser-list" id="dup-a-list"></div>
+        </div>
+        <div class="card" id="dup-b-card">
+          <h3>Seconda cartella <button class="btn btn-sm btn-outline" onclick="browse('dup-b', '')">Dischi</button></h3>
+          <div class="path-bar" id="dup-b-path">Seleziona un disco...</div>
+          <div class="browser-list" id="dup-b-list"></div>
+        </div>
+      </div>
+      <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:16px 0;">
+        <label for="duplicates-engine">Motore:</label>
+        <select id="duplicates-engine" class="btn btn-outline" style="padding:9px 12px;" onchange="updateDuplicateEngineMode()">
+          <option value="integrated">Integrato</option>
+          <option value="czkawka">Czkawka 12.0.2</option>
+        </select>
+        <label for="duplicates-mode">Metodo:</label>
+        <select id="duplicates-mode" class="btn btn-outline" style="padding:9px 12px;">
+          <option value="sha256">Preciso — contenuto SHA-256</option>
+          <option value="size">Rapido — dimensione esatta</option>
+        </select>
+        <button id="duplicates-start" class="btn btn-success" onclick="startDuplicateScan()">Avvia ricerca</button>
+        <button id="duplicates-cancel" class="btn btn-danger" onclick="cancelDuplicateScan()" hidden>Ferma scansione</button>
+        <span id="duplicates-progress" style="color:var(--muted);">Pronto per il confronto.</span>
+      </div>
+      <div id="duplicates-scan-state" class="dup-state" hidden>
+        <div class="dup-state-head">
+          <span class="dup-state-icon" aria-hidden="true"></span>
+          <span id="duplicates-state-title">Scansione in corso...</span>
+        </div>
+        <div class="dup-state-grid" id="duplicates-state-grid">
+          <div class="dup-state-item">
+            <span class="dup-state-label">Fase attiva</span>
+            <span class="dup-state-value" id="duplicates-state-phase">—</span>
+          </div>
+          <div class="dup-state-item">
+            <span class="dup-state-label">Cartella analizzata</span>
+            <span class="dup-state-value path" id="duplicates-state-folder">—</span>
+          </div>
+          <div class="dup-state-item">
+            <span class="dup-state-label">File elaborati</span>
+            <span class="dup-state-value" id="duplicates-state-count">—</span>
+          </div>
+        </div>
+        <div class="dup-state-note" id="duplicates-state-note">I risultati completi compariranno qui al termine dell'analisi.</div>
+      </div>
+      <div class="terminal idle" id="duplicates-results" style="white-space:pre-wrap; overflow:auto;">I risultati appariranno qui.</div>
+      <div id="duplicates-actions" style="display:grid; gap:8px; margin-top:10px;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentSrc = "";
+let currentDst = "";
+let currentDupA = "";
+let currentDupB = "";
+let duplicateTimer = null;
+let duplicateResultScope = "compare";
+let selectedMode = "backup";
+let cpuTimer = null;
+let gpuTimer = null;
+let thermalHistoryTimer = null;
+let diskIoTimer = null;
+let containerTimer = null;
+let homeDockerTimer = null;
+let homeDkSupportCollapsed = false;
+let gpuHistory = [];
+
+let nightlyTimer = null;
+let statusTimer = null;
+function refreshAppStatus() {
+  api("/api/status", {cache: "no-store"}).then(data => {
+    const dot = document.getElementById("status-dot");
+    const text = document.getElementById("status-text");
+    if (!dot || !text) return;
+    let color = "#10b981", glow = "rgba(16,185,129,0.55)", label = "Pronto";
+    if (data.busy) { color = "#3b82f6"; glow = "rgba(59,130,246,0.65)"; label = data.label || "In corso"; }
+    else if (data.error) { color = "#ef4444"; glow = "rgba(239,68,68,0.65)"; label = data.label || "Errore"; }
+    dot.style.background = color;
+    dot.style.boxShadow = "0 0 7px " + glow;
+    text.style.color = color;
+    text.innerText = label;
+  }).catch(() => {});
+}
+let nightlyDirty = false;
+let nightlyWasRunning = false;
+function markNightlyDirty() { nightlyDirty = true; }
+const NIGHTLY_STATUS_LABELS = { completed: "completata", cancelled: "annullata", error: "errore", running: "in corso", skipped: "saltato" };
+function nightlyStatusLabel(status) { return NIGHTLY_STATUS_LABELS[status] || status || ""; }
+function formatDateIt(value) {
+  if (!value) return "";
+  const m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}${m[4]}` : String(value);
+}
+function refreshNightlyStatus() {
+  api("/api/nightly-scan/status").then(data => {
+    const cfg = data.config || {};
+    if (!nightlyDirty) {
+      document.getElementById("nightly-enabled").checked = !!cfg.enabled;
+      document.getElementById("nightly-time").value = cfg.time || "02:00";
+    }
+    const history = (data.history || []).slice(0,3).map(x => `${formatDateIt(x.started)}: ${nightlyStatusLabel(x.status)} — ${(x.disks || []).length} volumi`).join(" · ");
+    document.getElementById("nightly-status").innerText = `${data.progress || "In attesa"}${data.current ? " · " + data.current : ""}${data.total ? ` · ${data.completed || 0}/${data.total}` : ""}${history ? " | Storico: " + history : ""}`;
+    const tot = data.total || 0, comp = data.completed || 0, sp = data.running ? (data.sub_pct || 5) : 0;
+    const finishedOk = String(data.progress || "").startsWith("Scansione completata");
+    const pct = data.running ? (tot > 0 ? Math.min(99, Math.round(((comp + sp / 100) / tot) * 100)) : sp) : (finishedOk ? 100 : 0);
+    const bar = document.getElementById("nightly-bar"), ph = document.getElementById("nightly-phase"), pc = document.getElementById("nightly-pct");
+    if (bar) bar.style.width = pct + "%";
+    if (pc) pc.innerText = pct + "%";
+    if (ph) ph.innerText = data.running ? ((data.current || "Disco") + " · " + (data.sub_label || "Avvio...")) : (data.progress || "In attesa");
+    if (data.running) {
+      nightlyWasRunning = true;
+    } else if (nightlyWasRunning) {
+      nightlyWasRunning = false;
+      const box = document.getElementById("nightly-results");
+      if (box && box.style.display !== "none") loadNightlyResults();
+    }
+  }).catch(e => { const el = document.getElementById("nightly-status"); if (el) el.innerText = "Errore nel recupero dello stato: " + (e.message || e); });
+}
+function saveNightlyConfig() {
+  api("/api/nightly-scan/config", {method:"POST", body:JSON.stringify({enabled:document.getElementById("nightly-enabled").checked,time:document.getElementById("nightly-time").value || "02:00"})})
+    .then(d => { if (!d.ok) throw new Error(d.error || "Salvataggio non riuscito"); nightlyDirty = false; refreshNightlyStatus(); })
+    .catch(e => alert(e.message));
+}
+function toggleNightlyResults() {
+  const box = document.getElementById("nightly-results");
+  if (!box) return;
+  if (box.style.display !== "none") {
+    box.style.display = "none";
+    return;
+  }
+  loadNightlyResults();
+}
+function loadNightlyResults() {
+  const box = document.getElementById("nightly-results");
+  if (!box) return;
+  api("/api/nightly-scan/results", {cache: "no-store"}).then(data => {
+    const run = data.run;
+    if (!run) { box.textContent = "Nessuna scansione notturna registrata."; box.style.display = "block"; return; }
+    const lines = [`Ultima scansione notturna — avvio: ${formatDateIt(run.started) || "N/D"}, fine: ${formatDateIt(run.finished) || "N/D"}, esito: ${nightlyStatusLabel(run.status)}`];
+    if (run.error) lines.push(`Errore: ${run.error}`);
+    const maxGroups = data.results_per_disk || 0;
+    (run.disks || []).forEach(disk => {
+      const head = `${disk.label || disk.path} (${disk.path}): ${nightlyStatusLabel(disk.status)}`;
+      if (disk.status !== "completed") { lines.push(head + (disk.reason ? ` — ${disk.reason}` : "")); return; }
+      const dur = disk.duration_seconds != null ? `, ${formatDuplicateDuration(disk.duration_seconds)}` : "";
+      const nGroups = Number(disk.duplicate_groups || 0), nFiles = Number(disk.duplicate_files || 0);
+      lines.push(`${head} — ${nGroups.toLocaleString("it-IT")} ${nGroups === 1 ? "gruppo" : "gruppi"}, ${nFiles.toLocaleString("it-IT")} ${nFiles === 1 ? "copia duplicata" : "copie duplicate"}${dur}`);
+      const results = disk.results || [];
+      if (!results.length) { lines.push("  Nessun gruppo di duplicati."); return; }
+      const savedLabel = results.length === 1 ? "Primo 1 gruppo salvato" : `Primi ${results.length} gruppi salvati`;
+      lines.push(maxGroups ? `  ${savedLabel} (su ${nGroups.toLocaleString("it-IT")}):` : `  Gruppi salvati: ${results.length}`);
+      results.forEach((group, gi) => {
+        const nRef = (group.paths_a || []).length, nCopies = (group.paths_b || []).length;
+        lines.push(`  ${gi + 1}. ${formatDuplicateSize(group.size)} per file — ${nRef} ${nRef === 1 ? "riferimento" : "riferimenti"}, ${nCopies} ${nCopies === 1 ? "copia" : "copie"}`);
+        (group.paths_a || []).forEach(p => lines.push(`     Rif: ${p}`));
+        (group.paths_b || []).forEach(p => lines.push(`     Copia: ${p}`));
+      });
+    });
+    if (maxGroups) lines.push(`\nNota: per ogni disco vengono conservati solo i primi ${maxGroups} gruppi della scansione notturna.`);
+    box.textContent = lines.join("\n");
+    box.style.display = "block";
+  }).catch(e => { box.style.display = "block"; box.textContent = "Errore nel recupero dei risultati notturni: " + (e.message || e); });
+}
+function startNightlyScan() {
+  api("/api/nightly-scan/start", {method:"POST"}).then(d => { if (!d.ok) throw new Error(d.error || "Avvio non riuscito"); refreshNightlyStatus(); }).catch(e => alert(e.message));
+}
+function cancelNightlyScan() {
+  api("/api/nightly-scan/cancel", {method:"POST"}).then(d => { if (!d.ok) throw new Error(d.error || "Arresto non riuscito"); refreshNightlyStatus(); }).catch(e => alert(e.message));
+}
+
+function initHomeIcons() {
+  document.querySelectorAll(".home-icon img").forEach(img => {
+    const fallback = img.nextElementSibling;
+    if (!fallback) return;
+    const showFallback = () => { img.style.display = "none"; fallback.style.display = "grid"; };
+    const showImage = () => { img.style.display = ""; fallback.style.display = "none"; };
+    if (img.complete) {
+      if (img.naturalWidth > 0) showImage();
+      else showFallback();
+    } else {
+      fallback.style.display = "grid";
+      img.addEventListener("load", showImage, { once: true });
+      img.addEventListener("error", showFallback, { once: true });
+    }
+  });
+}
+
+const PROFILE_META = {
+  eco: { cls: "badge-eco", text: "PROFILO ATTIVO: ECO / SILENZIOSO" },
+  balance: { cls: "badge-balance", text: "PROFILO ATTIVO: BALANCE 15W/25W" },
+  performance: { cls: "badge-perf", text: "PROFILO ATTIVO: PERFORMANCE" },
+  custom: { cls: "badge-custom", text: "PROFILO: PERSONALIZZATO" }
+};
+const THERMAL_PROFILE_LABELS = { eco: "Eco", balance: "Bilanciato", performance: "Performance" };
+let lastCpuThermalStatus = null;
+let thermalFormDirty = false;
+
+function markThermalDirty() {
+  thermalFormDirty = true;
+  const msg = document.getElementById("thermal-save-msg");
+  if (msg) msg.innerText = "Modifiche non salvate";
+}
+
+function collectThermalPolicyForm(enabledOverride) {
+  const num = id => {
+    const el = document.getElementById(id);
+    if (!el) return null;
+    const value = parseFloat(el.value);
+    return Number.isFinite(value) ? value : el.value;
+  };
+  const toggle = document.getElementById("thermal-enabled");
+  const sel = id => {
+    const el = document.getElementById(id);
+    return el ? el.value : null;
+  };
+  return {
+    enabled: enabledOverride !== undefined ? !!enabledOverride : !!(toggle && toggle.checked),
+    thresholds: {
+      warm_enter: num("thermal-warm-enter"),
+      warm_exit: num("thermal-warm-exit"),
+      hot_enter: num("thermal-hot-enter"),
+      hot_exit: num("thermal-hot-exit")
+    },
+    profiles: {
+      cool: sel("thermal-profile-cool") || "balance",
+      warm: sel("thermal-profile-warm") || "balance",
+      hot: sel("thermal-profile-hot") || "eco"
+    }
+  };
+}
+
+function renderThermal(t) {
+  if (!t) return;
+  lastCpuThermalStatus = t;
+  const badge = document.getElementById("thermal-badge");
+  if (badge) {
+    const cls = t.enabled ? (t.current_band === 3 ? "hot" : "on") : "off";
+    badge.className = "thermal-badge " + cls;
+    badge.innerText = t.auto_text || (t.enabled ? "AUTO TERMICO: ATTIVO" : "AUTO TERMICO: MANUALE");
+    badge.title = t.last_error ? ("Ultimo errore: " + t.last_error) : "";
+  }
+  const toggle = document.getElementById("thermal-enabled");
+  if (toggle) toggle.checked = !!t.enabled;
+  if (!thermalFormDirty) {
+    const th = t.thresholds || {};
+    const pr = t.profiles || {};
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      if (el && v !== undefined && v !== null) el.value = v;
+    };
+    setVal("thermal-warm-enter", th.warm_enter);
+    setVal("thermal-warm-exit", th.warm_exit);
+    setVal("thermal-hot-enter", th.hot_enter);
+    setVal("thermal-hot-exit", th.hot_exit);
+    setVal("thermal-profile-cool", pr.cool);
+    setVal("thermal-profile-warm", pr.warm);
+    setVal("thermal-profile-hot", pr.hot);
+  }
+  const lastEl = document.getElementById("thermal-last-change");
+  if (lastEl) {
+    const lc = t.last_change;
+    const mainEl = document.getElementById("thermal-last-main");
+    const detailEl = document.getElementById("thermal-last-detail");
+    if (lc && lc.at_label) {
+      const from = lc.from_band ? ("Fascia " + lc.from_band) : "Attivazione";
+      const to = lc.to_band ? ("Fascia " + lc.to_band) : "";
+      const profileTxt = lc.profile_label || lc.to_profile || "";
+      const hasTemp = lc.temp !== null && lc.temp !== undefined && lc.temp !== "" && Number.isFinite(Number(lc.temp));
+      const tempTxt = hasTemp ? Number(lc.temp).toFixed(1) + "°C" : "";
+      const changeTxt = `${from}${to ? " -> " + to : ""}${profileTxt ? " (" + profileTxt + ")" : ""}`;
+      if (mainEl) mainEl.innerText = `Ultimo cambio automatico: ${lc.at_label}`;
+      if (detailEl) detailEl.innerText = [tempTxt, changeTxt].filter(Boolean).join(" • ");
+      lastEl.title = lc.reason || "";
+    } else {
+      if (mainEl) mainEl.innerText = "Ultimo cambio automatico: nessuno registrato";
+      if (detailEl) detailEl.innerText = "";
+      lastEl.title = "";
+    }
+  }
+}
+
+const THERMAL_HISTORY_COLORS = { performance: "#f59e0b", balanced: "#3b82f6", eco: "#10b981" };
+const THERMAL_HISTORY_LABELS = { performance: "Performance", balanced: "Bilanciato", eco: "Eco / Protezione" };
+
+function formatThermalDuration(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
+  if (m > 0) return `${m}m`;
+  return `${total}s`;
+}
+
+function formatThermalPct(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "0%";
+  const rounded = Math.round(n * 10) / 10;
+  return (Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)) + "%";
+}
+
+function formatThermalHistoryTemp(value) {
+  if (value === null || value === undefined || value === "") return "temp. n/d";
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(1) + "°C" : "temp. n/d";
+}
+
+function renderThermalHistory(data) {
+  const bar = document.getElementById("thermal-history-bar");
+  if (!bar) return;
+  const segments = Array.isArray(data && data.segments) ? data.segments : [];
+  const title = document.getElementById("thermal-history-title");
+  if (title) title.innerText = `PROFILI 24H • ${Number(data && data.switches_24h) || 0} cambi`;
+  if (!segments.length) {
+    bar.innerHTML = '<div class="thermal-history-seg" style="width:100%;background:#334155;" title="Nessun dato storico disponibile"></div>';
+  } else {
+    bar.innerHTML = segments.map(seg => {
+      const cat = THERMAL_HISTORY_COLORS[seg.category] ? seg.category : "balanced";
+      const width = Math.max(0, Math.min(100, Number(seg.width_pct) || 0));
+      const label = seg.label || THERMAL_HISTORY_LABELS[cat] || cat;
+      const startDay = new Date(Number(seg.start_ts) * 1000).toDateString();
+      const endDay = new Date(Number(seg.end_ts) * 1000).toDateString();
+      const range = startDay === endDay
+        ? `${seg.start_label || "?"} – ${seg.end_label || "?"}`
+        : `${seg.start_full || seg.start_label || "?"} – ${seg.end_full || seg.end_label || "?"}`;
+      const tip = `${label} · ${range} · ${formatThermalDuration(seg.duration_sec)} · ${formatThermalHistoryTemp(seg.temp)}`;
+      return `<div class="thermal-history-seg cat-${cat}" style="width:${width.toFixed(3)}%;background:${THERMAL_HISTORY_COLORS[cat]}" title="${escapeHtml(tip)}"></div>`;
+    }).join("");
+  }
+  const setPct = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.innerText = formatThermalPct(value);
+  };
+  setPct("thermal-pct-performance", data && data.pct_performance);
+  setPct("thermal-pct-balanced", data && data.pct_balanced);
+  setPct("thermal-pct-eco", data && data.pct_eco);
+}
+
+function loadThermalHistory() {
+  api("/api/thermal/history-24h", {cache: "no-store"}).then(renderThermalHistory).catch(() => {});
+}
+
+function saveThermalPolicy(enabledOverride) {
+  const msg = document.getElementById("thermal-save-msg");
+  if (msg) msg.innerText = "Salvataggio...";
+  const payload = collectThermalPolicyForm(enabledOverride);
+  const resetToggle = () => {
+    const toggle = document.getElementById("thermal-enabled");
+    if (toggle) toggle.checked = !!(lastCpuThermalStatus && lastCpuThermalStatus.enabled);
+  };
+  return api("/api/thermal_policy", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  }).then(d => {
+    if (!d.ok) {
+      if (msg) msg.innerText = "Errore: " + (d.error || "salvataggio non riuscito");
+      if (enabledOverride !== undefined) resetToggle();
+      return false;
+    }
+    thermalFormDirty = false;
+    if (msg) msg.innerText = "Politica termica salvata.";
+    renderThermal(d.thermal);
+    setTimeout(loadCpu, 300);
+    return true;
+  }).catch(e => {
+    if (msg) msg.innerText = "Errore: " + (e.message || e);
+    if (enabledOverride !== undefined) resetToggle();
+    return false;
+  });
+}
+
+function toggleThermalAuto(enabled) {
+  saveThermalPolicy(enabled);
+}
+
+function api(url, opts = {}) {
+  return fetch(url, opts).then(r => {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  });
+}
+
+function showTab(name, el) {
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  el.classList.add("active");
+  document.getElementById("tab-" + name).classList.add("active");
+
+  clearInterval(cpuTimer);
+  cpuTimer = null;
+  clearInterval(gpuTimer);
+  gpuTimer = null;
+  clearInterval(thermalHistoryTimer);
+  thermalHistoryTimer = null;
+  clearInterval(diskIoTimer);
+  diskIoTimer = null;
+  clearInterval(containerTimer);
+  containerTimer = null;
+  clearInterval(reportListTimer);
+  reportListTimer = null;
+  stopReportProgress();
+  stopHomeDockerPolling();
+
+  if (name === "home") {
+    startHomeDockerPolling();
+  } else if (name === "cpu") {
+    loadCpu();
+    loadGpu();
+    loadContainerStats();
+    loadThermalHistory();
+    drawGpuChart();
+    cpuTimer = setInterval(loadCpu, 5000);
+    gpuTimer = setInterval(loadGpu, 2000);
+    containerTimer = setInterval(loadContainerStats, 10000);
+    thermalHistoryTimer = setInterval(loadThermalHistory, 3000);
+  } else if (name === "disks") {
+    loadDisks();
+    loadSmartStatus();
+    loadDiskIo();
+    diskIoTimer = setInterval(loadDiskIo, 1000);
+  }
+  else if (name === "reports") {
+    loadReports();
+    reportListTimer = setInterval(() => loadReports(true), 2000);
+  }
+}
+
+function browse(target, path) {
+  api("/api/browse?path=" + encodeURIComponent(path)).then(data => {
+    if (target === "src") {
+      currentSrc = data.current;
+      document.getElementById("src-path").innerText = currentSrc || "Scegli un disco o una cartella...";
+    } else if (target === "dst") {
+      currentDst = data.current;
+      document.getElementById("dst-path").innerText = currentDst || "Scegli un disco o una cartella...";
+    } else if (target === "dup-a") {
+      currentDupA = data.current;
+      document.getElementById("dup-a-path").innerText = currentDupA || "Scegli un disco o una cartella...";
+    } else if (target === "dup-b") {
+      currentDupB = data.current;
+      document.getElementById("dup-b-path").innerText = currentDupB || "Scegli un disco o una cartella...";
+    }
+    const list = document.getElementById(target + "-list");
+    list.innerHTML = "";
+    if (data.parent !== null) {
+      const up = document.createElement("div");
+      up.className = "browser-item";
+      up.innerHTML = "<span>.. (Cartella superiore)</span>";
+      up.onclick = () => browse(target, data.parent);
+      list.appendChild(up);
+    }
+    data.items.forEach(item => {
+      const div = document.createElement("div");
+      div.className = "browser-item";
+      const name = document.createElement("span");
+      name.textContent = item.name;
+      const info = document.createElement("span");
+      info.style.cssText = "color:#94a3b8;font-size:0.82rem;";
+      info.textContent = item.info || "";
+      div.append(name, info);
+      div.onclick = () => browse(target, item.path);
+      list.appendChild(div);
+    });
+    if (data.error) {
+      const error = document.createElement("div");
+      error.className = "browser-item";
+      error.style.cssText = "cursor:default;color:#fca5a5;";
+      error.textContent = data.error;
+      list.appendChild(error);
+    } else if (!data.items.length && data.parent !== null) {
+      const empty = document.createElement("div");
+      empty.className = "browser-item";
+      empty.style.cssText = "cursor:default;color:var(--muted);";
+      empty.textContent = "Nessuna sottocartella visibile in questa directory.";
+      list.appendChild(empty);
+    }
+  }).catch(error => {
+    const list = document.getElementById(target + "-list");
+    list.replaceChildren();
+    const message = document.createElement("div");
+    message.className = "browser-item";
+    message.style.cssText = "cursor:default;color:#fca5a5;";
+    message.textContent = "Errore nel leggere le cartelle: " + error.message;
+    list.appendChild(message);
+  });
+}
+
+function updateDuplicateScope() {
+  const single = document.getElementById("duplicates-scope").value === "single";
+  document.getElementById("dup-b-card").style.display = single ? "none" : "";
+  document.getElementById("dup-a-title").childNodes[0].textContent = single ? "Cartella da analizzare " : "Prima cartella ";
+  document.getElementById("duplicates-start").textContent = single ? "Cerca duplicati" : "Confronta cartelle";
+  document.getElementById("duplicates-engine").disabled = false;
+  updateDuplicateEngineMode();
+}
+
+function startDuplicateScan() {
+  const scope = document.getElementById("duplicates-scope").value;
+  if (!currentDupA) return alert(scope === "single" ? "Seleziona la cartella da analizzare." : "Seleziona entrambe le cartelle da confrontare.");
+  if (scope === "compare" && !currentDupB) return alert("Seleziona entrambe le cartelle da confrontare.");
+  if (scope === "compare" && currentDupA === currentDupB) return alert("Le due cartelle selezionate coincidono.");
+  const button = document.getElementById("duplicates-start");
+  const mode = document.getElementById("duplicates-mode").value;
+  const engine = document.getElementById("duplicates-engine").value;
+  const pathB = scope === "single" ? currentDupA : currentDupB;
+  button.disabled = true;
+  api("/api/duplicates/start", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path_a: currentDupA, path_b: pathB, mode, engine, scope })
+  }).then(data => {
+    if (!data.ok) { button.disabled = false; alert(data.error); return; }
+    if (duplicateTimer) clearInterval(duplicateTimer);
+    document.getElementById("duplicates-cancel").hidden = false;
+    setDuplicateInfoState("running", { progress: "Avvio confronto...", path_a: currentDupA, path_b: pathB, scope });
+    pollDuplicateStatus();
+    duplicateTimer = setInterval(pollDuplicateStatus, 1000);
+  }).catch(error => {
+    button.disabled = false;
+    document.getElementById("duplicates-progress").innerText = "Errore: " + error;
+  });
+}
+
+function updateDuplicateEngineMode() {
+  const engine = document.getElementById("duplicates-engine").value;
+  const mode = document.getElementById("duplicates-mode");
+  const quickOption = mode.querySelector('option[value="size"]');
+  if (engine === "czkawka") {
+    mode.value = "sha256";
+    mode.disabled = true;
+    mode.options[0].textContent = "Preciso — contenuto BLAKE3";
+    quickOption.disabled = true;
+  } else {
+    mode.disabled = false;
+    mode.options[0].textContent = "Preciso — contenuto SHA-256";
+    quickOption.disabled = false;
+  }
+}
+
+function cancelDuplicateScan() {
+  const button = document.getElementById("duplicates-cancel");
+  button.disabled = true;
+  document.getElementById("duplicates-progress").innerText = "Interruzione scansione in corso...";
+  api("/api/duplicates/cancel", { method: "POST" }).then(data => {
+    if (!data.ok) throw new Error(data.error || "Non c'è una scansione da interrompere.");
+    document.getElementById("duplicates-progress").innerText = "Interruzione richiesta; attendo che termini la lettura corrente...";
+  }).catch(error => {
+    document.getElementById("duplicates-progress").innerText = "Errore: " + error.message;
+    button.disabled = false;
+  });
+}
+
+function duplicateProgressState(data) {
+  const progress = String((data && data.progress) || "").trim();
+  if (/^(Scansione interrotta|Interruzione)/i.test(progress)) return "cancelled";
+  if (/^Errore/i.test(progress)) return "error";
+  return "completed";
+}
+
+function isDuplicateActionRunning(data) {
+  return !!(data && data.running) && /^Verifica e (spostamento|eliminazione):/i.test(String(data.progress || ""));
+}
+
+function formatDuplicateCount(value) {
+  return new Intl.NumberFormat("it-IT").format(Math.max(0, Number(value) || 0));
+}
+
+function describeDuplicateFolder(data, progress) {
+  const pathA = (data && data.path_a) || "";
+  const pathB = (data && data.path_b) || "";
+  const single = !!(data && data.scope === "single");
+  const text = String(progress || "");
+  if (/seconda cartella/i.test(text) && pathB) return `Seconda cartella: ${pathB}`;
+  if (/prima cartella/i.test(text) && pathA) return `Prima cartella: ${pathA}`;
+  if (/cartella selezionata/i.test(text) && pathA) return `Cartella selezionata: ${pathA}`;
+  if (single) return pathA || "—";
+  if (pathA && pathB) return `Prima cartella: ${pathA}\nSeconda cartella: ${pathB}`;
+  return pathA || pathB || "—";
+}
+
+function describeDuplicateProgressCount(data, progress) {
+  const text = String(progress || "");
+  let match = text.match(/individuati\s+(\d[\d.,]*)\s+file/i);
+  if (match) return `${match[1]} file individuati`;
+  match = text.match(/calcolati\s+(\d[\d.,]*)\s+di\s+(\d[\d.,]*)\s+file/i);
+  if (match) return `${match[1]} di ${match[2]} file (hash calcolati)`;
+  match = text.match(/Verifica SHA-256 su\s+(\d[\d.,]*)\s+file/i);
+  if (match) return `${match[1]} file candidati`;
+  match = text.match(/Verifica SHA-256:\s*(\d[\d.,]*)\s+di\s+(\d[\d.,]*)\s+file/i);
+  if (match) return `${match[1]} di ${match[2]} file verificati`;
+  match = text.match(/Conteggio completato:[^,]*,\s*(\d[\d.,]*)\s+file/i);
+  if (match) return `${match[1]} file contati`;
+  const filesA = Number(data && data.files_a) || 0;
+  const filesB = Number(data && data.files_b) || 0;
+  if (filesA > 0 && filesB > 0) return `${formatDuplicateCount(filesA)} file (prima cartella) · ${formatDuplicateCount(filesB)} file (seconda cartella)`;
+  if (filesA > 0) return `${formatDuplicateCount(filesA)} file`;
+  if (filesB > 0) return `${formatDuplicateCount(filesB)} file`;
+  return "—";
+}
+
+function setDuplicateInfoState(kind, data) {
+  const box = document.getElementById("duplicates-scan-state");
+  if (!box) return;
+  const results = document.getElementById("duplicates-results");
+  const actions = document.getElementById("duplicates-actions");
+  if (results) { results.classList.add("idle"); results.innerHTML = ""; }
+  if (actions) actions.replaceChildren();
+  box.hidden = false;
+  box.className = "dup-state dup-state-" + kind;
+  const titleEl = document.getElementById("duplicates-state-title");
+  const grid = document.getElementById("duplicates-state-grid");
+  const phaseEl = document.getElementById("duplicates-state-phase");
+  const folderEl = document.getElementById("duplicates-state-folder");
+  const countEl = document.getElementById("duplicates-state-count");
+  const noteEl = document.getElementById("duplicates-state-note");
+  const progress = String((data && data.progress) || "").trim();
+  if (kind === "running") {
+    if (titleEl) titleEl.textContent = "Scansione in corso...";
+    if (grid) grid.hidden = false;
+    if (phaseEl) phaseEl.textContent = progress.replace(/\.\.\.$/, "") || "Avvio scansione";
+    if (folderEl) folderEl.textContent = describeDuplicateFolder(data || {}, progress);
+    if (countEl) countEl.textContent = describeDuplicateProgressCount(data || {}, progress);
+    if (noteEl) noteEl.textContent = "I risultati completi compariranno qui al termine dell'analisi.";
+  } else if (kind === "cancelled") {
+    if (titleEl) titleEl.textContent = "Scansione interrotta manualmente";
+    if (grid) grid.hidden = true;
+    if (noteEl) noteEl.textContent = "La scansione è stata fermata prima del completamento e i risultati parziali sono stati scartati. Avvia una nuova ricerca per ottenere il report completo.";
+  } else {
+    if (titleEl) titleEl.textContent = "Scansione non riuscita";
+    if (grid) grid.hidden = true;
+    const detail = progress.replace(/^Errore durante il confronto:\s*/i, "").replace(/^Errore:\s*/i, "");
+    if (noteEl) noteEl.textContent = detail ? ("Dettaglio: " + detail) : "Si è verificato un errore durante la scansione. Controlla i percorsi selezionati e riprova.";
+  }
+}
+
+function hideDuplicateInfoState() {
+  const box = document.getElementById("duplicates-scan-state");
+  if (box) box.hidden = true;
+}
+
+function pollDuplicateStatus() {
+  api("/api/duplicates/status").then(data => {
+    document.getElementById("duplicates-progress").innerText = data.progress || (data.running ? "Confronto in corso..." : "Pronto per il confronto.");
+    const cancelButton = document.getElementById("duplicates-cancel");
+    cancelButton.hidden = !(data.running && data.task === "scan");
+    if (data.running) {
+      if (isDuplicateActionRunning(data)) return;
+      setDuplicateInfoState("running", data);
+      return;
+    }
+
+    if (duplicateTimer) clearInterval(duplicateTimer);
+    duplicateTimer = null;
+    document.getElementById("duplicates-start").disabled = false;
+    cancelButton.disabled = false;
+    const stateKind = duplicateProgressState(data);
+    if (stateKind !== "completed") {
+      setDuplicateInfoState(stateKind, data);
+      return;
+    }
+    hideDuplicateInfoState();
+    const isQuick = data.mode === "size";
+    const isSingle = data.scope === "single";
+    duplicateResultScope = data.scope || "compare";
+    const isCzkawka = data.engine === "czkawka";
+    const lines = [isQuick
+      ? "Modalità rapida: corrispondenze per dimensione, contenuto non verificato."
+      : isCzkawka
+        ? "Motore Czkawka: contenuto verificato con BLAKE3."
+        : "Modalità precisa: contenuto verificato con SHA-256."];
+    const number = value => new Intl.NumberFormat("it-IT").format(value || 0);
+    lines.push(isSingle ? `File analizzati nella cartella: ${number(data.files_a)}.` : `File presenti: ${number(data.files_a)} nella prima cartella · ${number(data.files_b)} nella seconda.`);
+    if (data.duration_seconds !== null && Number.isFinite(Number(data.duration_seconds))) {
+      lines.push(`Durata scansione: ${formatDuplicateDuration(data.duration_seconds)}.`);
+    }
+    if (!isQuick && !isCzkawka) {
+      lines.push(`Hash recuperati dalla cache: ${number(data.cache_hits)}.`);
+      lines.push(`Hash ricalcolati: ${number(data.hashes_calculated)}.`);
+      lines.push(`Cache utilizzata: ${(data.cache_hits || 0) > 0 ? "Sì" : "No"}.`);
+    }
+    if (data.errors) lines.push(`File non leggibili o cartelle non accessibili: ${data.errors}.`);
+    if (!isQuick) {
+      const unmatchedA = Math.max(0, (data.files_a || 0) - (data.matched_a || 0));
+      const unmatchedB = Math.max(0, (data.files_b || 0) - (data.matched_b || 0));
+      lines.push(isSingle ? `File duplicati individuati (escluse le copie di riferimento): ${number(data.matched_b)}.` : `File con copia identica: ${number(data.matched_a)} nella prima · ${number(data.matched_b)} nella seconda.`);
+      if (data.errors) {
+        lines.push("La verifica della copertura potrebbe essere parziale perché alcuni file o percorsi non sono stati leggibili.");
+      } else {
+        if (!isSingle) {
+          lines.push(unmatchedB === 0
+            ? `Corrispondenza completa: tutti i ${number(data.files_b)} file della seconda cartella hanno una copia identica nella prima.`
+            : `Nella seconda cartella ${number(unmatchedB)} file su ${number(data.files_b)} non hanno una copia identica nella prima.`);
+          if (unmatchedA > 0) lines.push(`${number(unmatchedA)} file della prima cartella non sono presenti nella seconda.`);
+        }
+      }
+    }
+    const groups = data.results || [];
+    const actions = document.getElementById("duplicates-actions");
+    actions.replaceChildren();
+    if (!groups.length) {
+      const actionFinished = /^Completato: .*file (spostati nella quarantena|eliminati)/.test(data.progress || "");
+      const scanCancelled = (data.progress || "").startsWith("Scansione interrotta.");
+      lines.push("", actionFinished
+        ? "Non restano altri gruppi di duplicati da gestire nella seconda cartella."
+        : (scanCancelled ? "La scansione è stata fermata; i risultati parziali sono stati scartati." : (isQuick ? (isSingle ? "Nessun file con dimensione identica trovato nella cartella." : "Nessun file con dimensione identica trovato tra le due cartelle.") : (isSingle ? "Nessun file identico trovato nella cartella." : "Nessun file identico trovato tra le due cartelle."))));
+    } else {
+      lines.push(isQuick
+        ? `Gruppi di possibili corrispondenze: ${groups.length}.`
+        : `Gruppi di file identici trovati: ${groups.length}.`, "");
+      if (!isQuick) {
+        const totalDuplicates = groups.reduce((total, group) => total + group.paths_b.length, 0);
+        const totalGroupBytes = groups.reduce((total, group) =>
+          total + (Number(group.size) || 0) * (group.paths_a.length + group.paths_b.length), 0);
+        const reclaimableBytes = groups.reduce((total, group) =>
+          total + (Number(group.size) || 0) * group.paths_b.length, 0);
+        lines.push(`Dimensione complessiva di tutti i file nei gruppi: ${formatDuplicateSize(totalGroupBytes)}.`);
+        lines.push(`Spazio occupato dalle sole copie duplicate: ${formatDuplicateSize(reclaimableBytes)}.`);
+        lines.push("Nota: lo spazio recuperabile è una stima; la quarantena non libera spazio finché i file non vengono eliminati.", "");
+        const bulkRow = document.createElement("div");
+        bulkRow.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:#0f172a;margin-bottom:8px;";
+        const bulkLabel = document.createElement("strong");
+        bulkLabel.style.cssText = "flex:1 1 260px;color:#e2e8f0;";
+        bulkLabel.textContent = `Tutti i gruppi: ${totalDuplicates} copie duplicate · ${formatDuplicateSize(reclaimableBytes)} occupati`;
+        const moveAll = document.createElement("button");
+        moveAll.className = "btn btn-outline btn-sm";
+        moveAll.textContent = "Sposta tutto in quarantena";
+        moveAll.onclick = () => applyDuplicateAction("all", "move", totalDuplicates);
+        const deleteAll = document.createElement("button");
+        deleteAll.className = "btn btn-danger btn-sm";
+        deleteAll.textContent = "Elimina tutto";
+        deleteAll.onclick = () => applyDuplicateAction("all", "delete", totalDuplicates);
+        bulkRow.append(bulkLabel, moveAll, deleteAll);
+        actions.appendChild(bulkRow);
+      }
+      groups.forEach((group, index) => {
+        const sizeLabel = isQuick ? `${group.size} byte` : formatDuplicateSize(group.size);
+        const groupTotalBytes = (Number(group.size) || 0) * (group.paths_a.length + group.paths_b.length);
+        const groupDuplicateBytes = (Number(group.size) || 0) * group.paths_b.length;
+        lines.push(`${index + 1}. ${sizeLabel} per file - ${group.paths_a.length} file nella prima cartella, ${group.paths_b.length} nella seconda`);
+        if (!isQuick) {
+          lines.push(`   Dimensione totale del gruppo: ${formatDuplicateSize(groupTotalBytes)} (${group.paths_a.length + group.paths_b.length} file).`);
+          lines.push(`   Spazio delle sole copie duplicate: ${formatDuplicateSize(groupDuplicateBytes)} (${group.paths_b.length} file).`);
+        }
+        lines.push(isSingle ? "   Copia di riferimento (resta intatta):" : "   Prima cartella:");
+        group.paths_a.forEach(path => lines.push("     " + path));
+        lines.push(isSingle ? "   Copie duplicate:" : "   Seconda cartella:");
+        group.paths_b.forEach(path => lines.push("     " + path));
+        lines.push("");
+        if (!isQuick) {
+          const row = document.createElement("div");
+          row.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:#0f172a;";
+          const label = document.createElement("span");
+          label.style.cssText = "flex:1 1 240px;color:var(--muted);";
+          label.textContent = `Gruppo ${index + 1}: ${group.paths_b.length} copie duplicate`;
+          const move = document.createElement("button");
+          move.className = "btn btn-outline btn-sm";
+          move.textContent = "Sposta in quarantena";
+          move.onclick = () => applyDuplicateAction(index, "move", group.paths_b.length);
+          const remove = document.createElement("button");
+          remove.className = "btn btn-danger btn-sm";
+          remove.textContent = "Elimina";
+          remove.onclick = () => applyDuplicateAction(index, "delete", group.paths_b.length);
+          row.append(label, move, remove);
+          actions.appendChild(row);
+        }
+      });
+    }
+    const resultBox = document.getElementById("duplicates-results");
+    resultBox.classList.remove("idle");
+    const safeText = lines.join("\n").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    resultBox.innerHTML = safeText.replace(/\b[0-9][0-9.,]*/g, '<span class="duplicate-number">$&</span>');
+  }).catch(error => {
+    document.getElementById("duplicates-progress").innerText = "Errore nel recupero dello stato: " + error;
+  });
+}
+
+function formatDuplicateDuration(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  const minutes = Math.floor(total / 60);
+  const remainder = total % 60;
+  return minutes ? `${minutes} min ${remainder} s` : `${remainder} s`;
+}
+
+function applyDuplicateAction(groupIndex, action, count) {
+  const isMove = action === "move";
+  const allGroups = groupIndex === "all";
+  const scope = allGroups ? "tutti i gruppi" : "questo gruppo";
+  const single = document.getElementById("duplicates-scope").value === "single";
+  const message = isMove
+    ? (single ? `Spostare ${count} copie duplicate di ${scope} nella quarantena della cartella analizzata? Una copia di riferimento per gruppo resterà intatta.` : `Spostare ${count} file duplicati di ${scope} dalla seconda cartella in ".service_zima-quarantine" al suo interno? La prima cartella non verrà modificata.`)
+    : (single ? `Eliminare definitivamente ${count} copie duplicate di ${scope}? Una copia di riferimento per gruppo resterà intatta.` : `Eliminare definitivamente ${count} file duplicati di ${scope} dalla seconda cartella? La prima cartella non verrà modificata.`);
+  if (!confirm(message)) return;
+  const buttons = document.querySelectorAll("#duplicates-actions button");
+  buttons.forEach(button => button.disabled = true);
+  document.getElementById("duplicates-start").disabled = true;
+  document.getElementById("duplicates-progress").innerText = isMove ? "Spostamento in quarantena in corso..." : "Eliminazione in corso...";
+  api("/api/duplicates/action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ group_index: groupIndex, action })
+  }).then(data => {
+    if (!data.ok) throw new Error(data.error || "Operazione non riuscita.");
+    document.getElementById("duplicates-progress").innerText = data.message;
+    pollDuplicateStatus();
+  }).catch(error => {
+    document.getElementById("duplicates-progress").innerText = "Errore: " + error.message;
+    buttons.forEach(button => button.disabled = false);
+    document.getElementById("duplicates-start").disabled = false;
+  });
+}
+
+function formatDuplicateSize(size) {
+  let value = Number(size) || 0;
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+  return value.toFixed(1) + " " + units[unit];
+}
+
+let powerTimer = null;
+function setPowerButtonsDisabled(disabled) {
+  document.getElementById("power-reboot").disabled = disabled;
+  document.getElementById("poweroff").disabled = disabled;
+}
+
+function togglePowerMenu() {
+  const actions = document.getElementById("power-actions");
+  const toggle = document.getElementById("power-menu-toggle");
+  const open = actions.classList.toggle("open");
+  toggle.setAttribute("aria-expanded", open ? "true" : "false");
+  toggle.innerText = open ? "×" : "⋯";
+}
+
+function requestPowerAction(action) {
+  const label = action === "poweroff" ? "spegnere" : "riavviare";
+  const notice = document.getElementById("power-progress");
+  setPowerButtonsDisabled(true);
+  notice.innerText = "Controllo attività e macchine virtuali...";
+  api("/api/power/preflight").then(check => {
+    if (!check.ok) throw new Error(check.error || "Controllo VM non riuscito.");
+    if (check.power_running) throw new Error("È già in corso uno spegnimento o riavvio.");
+    if (check.backup_running || check.duplicates_running) throw new Error("Attendi la fine del backup o del confronto duplicati.");
+    const vmText = check.vms.length ? "\n\nVM attive: " + check.vms.join(", ") + ". Riceveranno una richiesta di arresto ordinato. Se una VM non si ferma entro 3 minuti, l'operazione sul server verrà annullata." : "\n\nNon risultano VM attive.";
+    if (!confirm("Confermi di " + label + " il server?" + vmText)) {
+      notice.innerText = "";
+      setPowerButtonsDisabled(false);
+      return;
+    }
+    if (action === "poweroff") {
+      const typed = prompt("Conferma finale: digita SPEGNI per spegnere il server.");
+      if ((typed || "").trim().toUpperCase() !== "SPEGNI") {
+        notice.innerText = "";
+        setPowerButtonsDisabled(false);
+        return;
+      }
+    }
+    return api("/api/power", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action })
+    }).then(data => {
+      if (!data.ok) throw new Error(data.error || "Richiesta non avviata.");
+      notice.innerText = "Avvio procedura...";
+      if (powerTimer) clearInterval(powerTimer);
+      pollPowerStatus();
+      powerTimer = setInterval(pollPowerStatus, 1500);
+    });
+  }).catch(error => {
+    notice.innerText = error.message;
+    setPowerButtonsDisabled(false);
+  });
+}
+
+function pollPowerStatus() {
+  api("/api/power/status").then(state => {
+    document.getElementById("power-progress").innerText = state.error ? "Interrotto: " + state.error : (state.progress || "");
+    setPowerButtonsDisabled(state.running);
+    if (!state.running && powerTimer) {
+      clearInterval(powerTimer);
+      powerTimer = null;
+      if (state.error) alert("Procedura interrotta: " + state.error);
+    }
+  }).catch(error => {
+    document.getElementById("power-progress").innerText = "Errore stato alimentazione: " + error.message;
+    setPowerButtonsDisabled(false);
+  });
+}
+
+function createFolder() {
+  if (!currentDst) return alert("Seleziona prima un disco di destinazione!");
+  const name = prompt("Nome della nuova cartella da creare dentro " + currentDst + ":");
+  if (!name) return;
+  api("/api/mkdir", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ base: currentDst, name })
+  }).then(data => {
+    if (data.ok) browse("dst", data.path);
+    else alert("Errore: " + data.error);
+  });
+}
+
+function selectMode(m) {
+  selectedMode = m;
+  document.querySelectorAll(".mode-box").forEach(el => {
+    el.classList.toggle("selected", el.dataset.mode === m);
+  });
+}
+
+function updateCronFreq() {
+  const f = document.getElementById("cron-freq").value;
+  document.getElementById("cron-time-wrap").style.display = f === "custom" ? "none" : "";
+  document.getElementById("cron-dow-wrap").style.display = f === "weekly" ? "" : "none";
+  document.getElementById("cron-expr-wrap").style.display = f === "custom" ? "" : "none";
+}
+
+function currentCronExpr() {
+  const f = document.getElementById("cron-freq").value;
+  if (f === "custom") return (document.getElementById("cron-expr").value || "").trim();
+  const t = (document.getElementById("cron-time").value || "03:00").split(":");
+  const h = parseInt(t[0], 10), m = parseInt(t[1] || "0", 10);
+  if (isNaN(h) || isNaN(m)) return "";
+  if (f === "weekly") return `${m} ${h} * * ${document.getElementById("cron-dow").value}`;
+  return `${m} ${h} * * *`;
+}
+
+function generateCron() {
+  if (!currentSrc || !currentDst) return alert("Seleziona Origine e Destinazione!");
+  api("/api/cron_cmd", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ src: currentSrc, dst: currentDst, mode: selectedMode })
+  }).then(data => {
+    if (!data.ok) return alert(data.error || "Impossibile generare lo script per Cron.");
+    document.getElementById("cron-text").innerText = data.cmd;
+    document.getElementById("cron-container").style.display = "block";
+
+    const expr = currentCronExpr();
+    if (!/^\S+(\s+\S+){4}$/.test(expr)) {
+      document.getElementById("json-container").style.display = "none";
+      return alert("Pianificazione cron non valida: servono 5 campi (es. 0 3 * * *).");
+    }
+    const nameInput = document.getElementById("cron-name");
+    if (!nameInput.value.trim()) {
+      nameInput.value = "Backup " + ((currentSrc || "").split("/").filter(Boolean).pop() || "disco");
+    }
+    const payload = {
+      version: 1,
+      exported_at: Date.now(),
+      tasks: [{
+        name: nameInput.value.trim(),
+        command: data.cmd,
+        type: "cron",
+        cron_expr: expr,
+        category: (document.getElementById("cron-category").value || "backup").trim(),
+      }],
+    };
+    document.getElementById("json-text").innerText = JSON.stringify(payload, null, 2);
+    document.getElementById("json-container").style.display = "block";
+  }).catch(e => alert("Errore: " + (e.message || e)));
+}
+
+function _copyText(txt) {
+  // La Clipboard API esiste solo in contesto sicuro (HTTPS/localhost):
+  // su HTTP in rete usiamo il vecchio textarea + execCommand.
+  if (navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard.writeText(txt).then(() => true).catch(() => _copyFallback(txt));
+  }
+  return Promise.resolve(_copyFallback(txt));
+}
+
+function _copyFallback(txt) {
+  const ta = document.createElement("textarea");
+  ta.value = txt;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+function downloadJson() {
+  const txt = document.getElementById("json-text").innerText;
+  if (!txt) return;
+  const blob = new Blob([txt], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "cron_import_" + new Date().toISOString().slice(0, 10) + ".json";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(a.href);
+}
+
+function copyCron() {
+  const txt = document.getElementById("cron-text").innerText;
+  _copyText(txt).then(ok => {
+    alert(ok ? "Script copiato negli appunti!" : "Copia non riuscita: seleziona il testo e copialo a mano.");
+  });
+}
+
+function _fmtNowIt() { const n = new Date(); return n.toLocaleDateString("it-IT",{day:"2-digit",month:"2-digit"}) + " " + n.toLocaleTimeString("it-IT"); }
+function loadDisks() {
+  api("/api/disks").then(data => {
+    const renderGroup = (title, items, showRefresh) => {
+      if (!items || !items.length) return "";
+      const refresh = showRefresh ? '<button class="btn btn-sm btn-outline disk-compact-btn" onclick="loadDisks()">Aggiorna</button>' : "";
+      return `<div class="disk-group"><div class="disk-group-title"><span>${title}</span>${refresh}</div>` + items.map(d => `
+        <div class="disk-row">
+          <span class="disk-row-path" title="${escapeHtml(d.path)}">${escapeHtml(d.path)}</span>
+          <div class="disk-row-bar"><div class="disk-row-bar-fill" style="width:${escapeHtml(d.pct)}"></div></div>
+          <span class="disk-row-pct">${escapeHtml(d.pct)}</span>
+          <span class="disk-row-free">${escapeHtml(d.avail)} liberi su ${escapeHtml(d.size)}</span>
+          <span class="disk-row-used">Occupato: ${escapeHtml(d.used)} (${escapeHtml(d.pct)})</span>
+        </div>
+      `).join("") + `</div>`;
+    };
+    const local = data.local_disks || data.disks || [];
+    const cloud = data.cloud_disks || [];
+    const localHtml = renderGroup("Dischi locali e USB", local, true);
+    const cloudHtml = renderGroup("Archivi cloud e di rete", cloud, !localHtml);
+    document.getElementById("disks-container").innerHTML = localHtml + cloudHtml || '<span class="smart-note">Nessun volume collegato rilevato.</span>';
+  }).catch(error => {
+    document.getElementById("disks-container").innerText = "Errore nel rilevamento dei volumi: " + error.message;
+  });
+}
+
+function loadSmartStatus(forceRefresh = false) {
+  const list = document.getElementById("smart-status-list");
+  const note = document.getElementById("smart-status-note");
+  list.innerHTML = '<span class="smart-note">Lettura stato dischi...</span>';
+  api("/api/smart" + (forceRefresh ? "?refresh=1" : "")).then(data => {
+    note.innerText = data.error || "";
+    if (!data.devices || !data.devices.length) {
+      list.innerHTML = '<span class="smart-note">Nessun disco rilevato.</span>';
+      return;
+    }
+    list.innerHTML = data.devices.map(d => {
+      const badgeClass = d.status === "OK" ? "ok" : (d.status === "ATTENZIONE" ? "warn" : "");
+      const hrs = typeof d.hours === "number" ? `Utilizzo: ${d.hours.toLocaleString("it-IT")} h` : "Utilizzo: N/D";
+      const tt = typeof d.temp === "number" ? `${d.temp} °C` : "-- °C";
+      const stale = d.stale ? ' <span class="smart-stale" title="Il disco non ha risposto: mostro l\'ultima lettura valida">(dato vecchio)</span>' : "";
+      return `<div class="smart-row">
+        <span class="smart-device">${escapeHtml(d.device)}</span>
+        <span class="smart-model" title="${escapeHtml(d.model)}">${escapeHtml(d.model)}</span>
+        <span class="smart-hours">${hrs}${stale}</span>
+        <span class="smart-temp">${tt}</span>
+        <span class="smart-badge ${badgeClass}">${escapeHtml(d.status)}</span>
+      </div>`;
+    }).join("");
+  }).catch(error => {
+    list.innerHTML = '<span class="smart-note">Errore nella lettura SMART.</span>';
+    note.innerText = error.message;
+  });
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "\x26#39;" }[char]));
+}
+
+function formatDiskRate(value) {
+  if (!Number.isFinite(value)) return "N/D";
+  const rate = Number(value);
+  if (rate > 0 && rate < 0.01) return "<0.01 MB/s";
+  return rate.toFixed(2) + " MB/s";
+}
+
+function loadDiskIo() {
+  api("/api/disk_io").then(data => {
+    const box = document.getElementById("disk-io-container");
+    if (!data.devices || !data.devices.length) {
+      box.innerHTML = `<span class="smart-note">${escapeHtml(data.error || "Nessun disco fisico rilevato per i mountpoint configurati.")}</span>`;
+      return;
+    }
+    box.innerHTML = data.devices.map(d => {
+      const mount = d.mount ? `${escapeHtml(d.mount)}${d.available ? "" : " - non rilevato da Glances"}` : (d.available ? "" : "non rilevato da Glances");
+      return `<div class="disk-io-row">
+        <span class="disk-io-name">${escapeHtml(d.label)}</span>
+        <span class="disk-io-dev">/dev/${escapeHtml(d.device)}</span>
+        <span class="disk-io-rate disk-io-read">Lettura: <strong>${escapeHtml(formatDiskRate(d.read_mb_s))}</strong></span>
+        <span class="disk-io-rate disk-io-write">Scrittura: <strong>${escapeHtml(formatDiskRate(d.write_mb_s))}</strong></span>
+        <span class="disk-io-mount">${mount}</span>
+      </div>`;
+    }).join("");
+  }).catch(error => {
+    document.getElementById("disk-io-container").innerText = "Errore nel rilevamento I/O: " + error.message;
+  });
+}
+
+let currentReport = "";
+let currentReportStatus = "";
+let currentReportMtime = 0;
+let reportItems = [];
+let reportProgressTimer = null;
+let reportProgressName = "";
+let reportListTimer = null;
+
+function stopReportProgress() {
+  if (reportProgressTimer) clearInterval(reportProgressTimer);
+  reportProgressTimer = null;
+  reportProgressName = "";
+}
+
+function renderReportProgress(p) {
+  const body = document.getElementById("report-progress-body");
+  if (!p) {
+    body.innerHTML = "<span style='color:var(--muted); font-size:0.82rem;'>Apri un report in corso per vedere l'avanzamento.</span>";
+    return;
+  }
+  if (p.available === false) {
+    body.innerHTML = `<div class="rp-state">◷ in corso</div>
+      <div class="rp-bar indeterminate"><span></span></div>
+      <div class="rp-path">Nessun dato di avanzamento: lo script di questo report non scrive il file .progress.</div>`;
+    return;
+  }
+  const hasPct = p.percent !== null && p.percent !== undefined;
+  const total = p.total ? "~" + formatDuplicateSize(p.total) : "?";
+  body.innerHTML = `
+    <div class="rp-state">${p.fresh ? "◷ in corso" : "■ fermo"}</div>
+    <div class="rp-bar${hasPct ? "" : " indeterminate"}"><span style="${hasPct ? "width:" + Math.min(100, p.percent) + "%" : ""}"></span></div>
+    <div class="rp-line"><span>Copiati</span><strong>${formatDuplicateSize(p.copied)} / ${total}</strong></div>
+    ${hasPct ? `<div class="rp-line"><span>Avanzamento</span><strong>${p.percent}%</strong></div>` : ""}
+    ${p.speed ? `<div class="rp-line"><span>Velocità</span><strong>${escapeHtml(p.speed)}</strong></div>` : ""}
+    ${p.eta ? `<div class="rp-line"><span>Mancano</span><strong>${escapeHtml(p.eta)}</strong></div>` : ""}
+    ${p.dst ? `<div class="rp-path">→ ${escapeHtml(p.dst)}</div>` : ""}`;
+}
+
+function pollReportProgress(name) {
+  api("/api/report_progress?name=" + encodeURIComponent(name), {cache: "no-store"}).then(p => {
+    if (currentReport !== name) return;
+    renderReportProgress(p);
+  }).catch(() => {});
+}
+
+function startReportProgress(name) {
+  stopReportProgress();
+  reportProgressName = name;
+  pollReportProgress(name);
+  reportProgressTimer = setInterval(() => pollReportProgress(name), 2000);
+}
+
+function openReport(f) {
+  currentReport = f;
+  const item = reportItems.find(i => i.name === f);
+  currentReportStatus = item ? item.status : "";
+  currentReportMtime = item ? item.mtime : 0;
+  if (item && item.status === "running") startReportProgress(f);
+  else { stopReportProgress(); renderReportProgress(null); }
+  api("/api/report_read?file=" + encodeURIComponent(f), {cache: "no-store"}).then(d => {
+    const pre = document.getElementById("report-content");
+    pre.innerHTML = (d.content || "").split("\n").map(line => {
+      const up = line.toUpperCase();
+      let cls = "";
+      if (up.startsWith("ESITO:")) cls = up.includes("SUCCESSO") ? "ok" : "err";
+      else if (up.startsWith("INIZIO BACKUP")) cls = "info";
+      else if (up.includes("ERROR") || up.includes("ERRORE") || up.includes("PERMESSO NEGATO")) cls = "err";
+      return cls ? `<span class="${cls}">${escapeHtml(line)}</span>` : escapeHtml(line);
+    }).join("\n");
+    pre.scrollTop = pre.scrollHeight;
+  });
+}
+function loadReports(quiet) {
+  api("/api/reports", {cache: "no-store"}).then(data => {
+    const box = document.getElementById("report-buttons");
+    box.innerHTML = "";
+    const items = data.items || (data.files || []).map(name => ({ name: name, status: "unknown" }));
+    reportItems = items;
+    if (!items.length) {
+      box.innerHTML = "<span style='color:#94a3b8'>Nessun report trovato.</span>";
+      stopReportProgress();
+      renderReportProgress(null);
+      currentReport = "";
+      return;
+    }
+    const statusInfo = {
+      ok:      { label: "Ultimo esito: successo" },
+      error:   { label: "Ultimo esito: errore" },
+      running: { label: "Backup in corso" },
+      unknown: { label: "Esito sconosciuto" },
+    };
+    const statusIcons = {
+      ok: `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2.5 8.5l3.5 3.5 7-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      error: `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+      running: `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="26 9" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 8 8" to="360 8 8" dur="1.2s" repeatCount="indefinite"/></circle></svg>`,
+      unknown: `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6 6a2 2 0 1 1 3.1 1.7c-.7.5-1.1 1-1.1 1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="8" cy="12.2" r="1.1" fill="currentColor"/></svg>`,
+    };
+    items.forEach(it => {
+      const info = statusInfo[it.status] || statusInfo.unknown;
+      const icon = statusIcons[it.status] || statusIcons.unknown;
+      const b = document.createElement("button");
+      b.className = "btn btn-sm btn-outline report-btn" + (it.status === "running" ? " running" : "");
+      b.title = info.label + (it.mtime ? " · " + new Date(it.mtime * 1000).toLocaleString() : "");
+      b.innerHTML = `<span class="report-status ${escapeHtml(it.status)}">${icon}</span>` +
+        `<span>${escapeHtml(it.name)}</span>` +
+        (it.mtime ? `<span class="report-meta">${new Date(it.mtime * 1000).toLocaleDateString()}</span>` : "") +
+        (it.status === "running" ? `<span class="report-progress" aria-hidden="true"><span></span></span>` : "");
+      b.onclick = () => openReport(it.name);
+      box.appendChild(b);
+    });
+    const cur = currentReport ? items.find(i => i.name === currentReport) : null;
+    if (!cur) {
+      if (currentReport) {
+        stopReportProgress();
+        renderReportProgress(null);
+        currentReport = "";
+      }
+      return;
+    }
+    if (cur.status === "running") {
+      if (!reportProgressTimer || reportProgressName !== cur.name) startReportProgress(cur.name);
+    } else {
+      stopReportProgress();
+      renderReportProgress(null);
+    }
+    if (!quiet || cur.status !== currentReportStatus || cur.mtime !== currentReportMtime) {
+      openReport(currentReport);
+    }
+  });
+}
+
+let trashCardErrors = {};
+
+function scanTrash(cardErrors) {
+  const summary = document.getElementById("trash-summary");
+  const list = document.getElementById("trash-list");
+  trashCardErrors = cardErrors || {};
+  summary.innerText = "Scansione cestini in corso...";
+  list.innerHTML = "";
+  return api("/api/trash/scan").then(d => {
+    if (!d.ok) { summary.innerText = "Errore: " + (d.error || "scansione fallita"); return; }
+    if (!d.trashes.length) { summary.innerText = "Nessuna cartella cestino trovata."; return; }
+    summary.innerText = "";
+    list.innerHTML = d.trashes.map(t => {
+      const isEmpty = t.empty === true || (!t.empty && t.empty !== false && !t.files && !t.size && !t.errors);
+      const errs = trashCardErrors[t.path] || [];
+      const entries = (t.entries || []).map(e => `<code>${escapeHtml(e)}</code>`).join("") +
+        (t.entries_total > (t.entries || []).length
+          ? `<code>… +${t.entries_total - t.entries.length}</code>` : "");
+      const meta = isEmpty
+        ? "Cestino vuoto (solo file di sistema o cartelle vuote)"
+        : `${t.files} file${t.errors ? " · " + t.errors + " non leggibili" : ""}${t.entries_total ? " · " + t.entries_total + " voci" : ""}`;
+      return `<div class="trash-item${isEmpty ? " empty" : ""}${errs.length ? " has-error" : ""}">
+        <div class="trash-head"><strong>${escapeHtml(t.path)}</strong><span class="trash-size">${formatDuplicateSize(t.size)}</span></div>
+        <div class="trash-meta">${meta}</div>
+        ${errs.length ? `<div class="trash-error">Errori svuotamento: ${errs.map(e => escapeHtml(e)).join("; ")}</div>` : ""}
+        ${entries && !isEmpty ? `<div class="trash-entries">${entries}</div>` : ""}
+      </div>`;
+    }).join("") +
+      `<div class="trash-total">Totale: ${d.trashes.length} cestini · ${d.total_files} file · ${formatDuplicateSize(d.total_bytes)}</div>`;
+  }).catch(e => summary.innerText = "Errore: " + (e.message || e));
+}
+
+function emptyTrash() {
+  if (!confirm("Vuoi svuotare definitivamente tutti i cestini nascosti dei dischi locali?")) return;
+  const out = document.getElementById("trash-out");
+  out.style.display = "block";
+  out.innerText = "Svuotamento in corso...";
+  api("/api/trash/empty", { method: "POST" }).then(d => {
+    let text = (d.emptied || []).map(p => "Svuotato: " + p).join("\n");
+    if (d.errors && d.errors.length) {
+      text += "\n\nErrori (" + d.errors.length + "):\n" + d.errors.join("\n");
+    } else {
+      text += "\n\nPulizia completata con successo (" + d.removed + " file rimossi).";
+    }
+    out.innerText = text.trim() || "Nessun cestino trovato.";
+    const cardErrors = {};
+    (d.details || []).forEach(item => {
+      if (item && item.path && item.errors && item.errors.length) cardErrors[item.path] = item.errors;
+    });
+    scanTrash(cardErrors);
+  }).catch(e => out.innerText = "Errore: " + (e.message || e));
+}
+
+function loadGpu() {
+  api("/api/gpu").then(d => {
+    document.getElementById("cpu-gpu").innerText = d.gpu_status;
+    recordGpuSample(d.gpu_status);
+  }).catch(e => { alert(e.message || e);});
+}
+
+function recordGpuSample(status) {
+  const label = String(status || "N/D");
+  const latest = document.getElementById("gpu-chart-latest");
+  if (latest) latest.textContent = label;
+
+  const match = label.match(/(\d+(?:[.,]\d+)?)\s*%/);
+  if (match) {
+    const value = Number.parseFloat(match[1].replace(",", "."));
+    if (Number.isFinite(value)) gpuHistory.push({ time: Date.now(), value: Math.max(0, Math.min(100, value)) });
+  }
+  const cutoff = Date.now() - 5 * 60 * 1000;
+  gpuHistory = gpuHistory.filter(point => point.time >= cutoff).slice(-150);
+  drawGpuChart();
+}
+
+function drawGpuChart() {
+  const canvas = document.getElementById("gpu-chart");
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const width = rect.width, height = rect.height;
+  const left = 42, right = 12, top = 10, bottom = 24;
+  const plotWidth = width - left - right, plotHeight = height - top - bottom;
+  ctx.clearRect(0, 0, width, height);
+  ctx.font = "11px system-ui, sans-serif";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  for (let pct = 0; pct <= 100; pct += 25) {
+    const y = top + plotHeight * (1 - pct / 100);
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(width - right, y); ctx.stroke();
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText(pct + "%", left - 8, y);
+  }
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#94a3b8";
+  ctx.fillText("-5 min", left, height - 4);
+  ctx.textAlign = "right";
+  ctx.fillText("ora", width - right, height - 4);
+
+  if (!gpuHistory.length) {
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText("Nessuna lettura GPU disponibile", left + plotWidth / 2, top + plotHeight / 2);
+    return;
+  }
+
+  const now = Date.now(), windowMs = 5 * 60 * 1000;
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  gpuHistory.forEach((point, index) => {
+    const x = left + Math.max(0, Math.min(1, (point.time - (now - windowMs)) / windowMs)) * plotWidth;
+    const y = top + plotHeight * (1 - point.value / 100);
+    if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  const last = gpuHistory[gpuHistory.length - 1];
+  const lastX = left + Math.max(0, Math.min(1, (last.time - (now - windowMs)) / windowMs)) * plotWidth;
+  const lastY = top + plotHeight * (1 - last.value / 100);
+  ctx.fillStyle = "#38bdf8";
+  ctx.beginPath(); ctx.arc(lastX, lastY, 3.5, 0, Math.PI * 2); ctx.fill();
+}
+
+window.addEventListener("resize", drawGpuChart);
+function renderCpuCores(cores) {
+  const list = document.getElementById("cpu-core-list");
+  if (!Array.isArray(cores) || !cores.length) {
+    list.innerHTML = '<span class="stat-sub">Dati per core non disponibili</span>';
+    return;
+  }
+  list.innerHTML = cores.map(core => {
+    const available = Number.isFinite(core.usage);
+    const percent = available ? Math.max(0, Math.min(100, core.usage)) : 0;
+    const label = "C" + String(core.name).replace(/^CPU/i, "");
+    return `<div class="core-usage-item"><span>${label}</span><div class="core-usage-bar"><div class="core-usage-bar-fill" style="width:${percent}%"></div></div><span class="core-usage-percent">${available ? percent.toFixed(0) + "%" : "--"}</span></div>`;
+  }).join("");
+}
+
+function loadCpu() {
+  api("/api/cpu").then(d => {
+    renderCpuCores(d.cpu_cores);
+    document.getElementById("cpu-usage").innerText = d.cpu_usage;
+    document.getElementById("cpu-ram").innerText = d.ram_usage;
+    document.getElementById("cpu-battery").innerText = d.battery.level;
+    const batteryStates = { Charging: "In carica", Discharging: "In uso", Full: "Carica completa", "Not charging": "Non in carica", Unknown: "Stato non disponibile" };
+    document.getElementById("cpu-battery-state").innerText = batteryStates[d.battery.status] || d.battery.status;
+
+    const brightness = d.brightness || {};
+    const slider = document.getElementById("brightness-slider");
+    const sliderValue = document.getElementById("brightness-value");
+    if (brightness.available) {
+      slider.disabled = false;
+      slider.value = brightness.percent;
+      slider.title = `${brightness.device} (${brightness.current}/${brightness.max})`;
+      sliderValue.innerText = brightness.percent + "%";
+      updateBrightnessButtons(brightness.percent);
+    } else {
+      slider.disabled = true;
+      slider.title = "Nessun dispositivo di retroilluminazione montato";
+      sliderValue.innerText = "N/D";
+      updateBrightnessButtons(null);
+    }
+
+    document.getElementById("cpu-uptime").innerText = d.uptime;
+    document.getElementById("cpu-temp").innerText = d.temp;
+    document.getElementById("cpu-freq").innerText = d.freq;
+    document.getElementById("cpu-turbo").innerText = d.no_turbo === "0" ? "ATTIVO" : (d.no_turbo === "1" ? "DISATTIVO (Eco)" : d.no_turbo);
+    document.getElementById("cpu-epp").innerText = d.epp;
+    document.getElementById("cpu-power").innerText = d.power_limit;
+
+    const meta = PROFILE_META[d.active_profile] || PROFILE_META.custom;
+    const badge = document.getElementById("cpu-active-badge");
+    badge.className = "active-badge " + meta.cls;
+    badge.innerText = meta.text;
+
+    const acpi = String(d.no_turbo || "").startsWith("Driver:") || String(d.epp || "").startsWith("Gov:");
+    if (acpi) badge.innerText = "PROFILO ATTIVO: " + (d.active_profile || "custom").toUpperCase();
+    const acpiLbl = {eco: "Eco / Silenzioso (powersave)", balance: "Balance (dinamico)", performance: "Performance (Max MHz)"};
+    document.querySelectorAll(".profile-btn").forEach(btn => {
+      const lbl = acpi ? (acpiLbl[btn.dataset.profile] || btn.dataset.label) : btn.dataset.label;
+      const isAct = btn.dataset.profile === d.active_profile;
+      btn.classList.toggle("active-profile", isAct);
+      btn.title = lbl;
+      const shortLbl = { eco: "Eco", balance: "Balance", performance: "Performance" }[btn.dataset.profile] || lbl;
+      btn.innerText = (isAct ? "[ATTIVO] " : "") + shortLbl;
+    });
+    renderThermal(d.thermal);
+  }).catch(e => { alert(e.message || e);});
+}
+
+function formatContainerMemory(bytes) {
+  return Number.isFinite(bytes) ? (bytes / (1024 ** 3)).toFixed(1) + " GiB" : "N/D";
+}
+
+function formatCpuQuota(value) {
+  const quota = Number(value);
+  if (!Number.isFinite(quota) || quota <= 0) return "";
+  const fixed = quota.toFixed(1);
+  return fixed.endsWith(".0") ? String(Math.round(quota)) : fixed;
+}
+
+function setHomeDkMetric(id, value, sub, barPct, state) {
+  const valueEl = document.getElementById("home-dk-" + id + "-value");
+  const subEl = document.getElementById("home-dk-" + id + "-sub");
+  const barEl = document.getElementById("home-dk-" + id + "-bar");
+  const box = barEl ? barEl.closest(".home-dk-metric") : null;
+  if (valueEl) valueEl.innerText = value;
+  if (subEl) subEl.innerText = sub;
+  if (barEl) barEl.style.width = Math.max(0, Math.min(100, Number(barPct) || 0)).toFixed(1) + "%";
+  if (box) {
+    box.classList.remove("is-warn", "is-bad");
+    if (state === "bad") box.classList.add("is-bad");
+    else if (state === "warn") box.classList.add("is-warn");
+  }
+}
+
+const HOME_DK_APP_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 7.5v9L12 21l7.5-4.5v-9L12 3Z"/><path d="M4.5 7.5 12 12l7.5-4.5M12 12v9"/></svg>';
+const HOME_DK_BACKEND_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v6c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-6"/><path d="M4.5 11.5v6c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-6"/></svg>';
+
+function getHomeDkHttpUrl(value) {
+  const raw = typeof value === "string" ? value.trim() : "";
+  return /^https?:\/\//i.test(raw) ? raw : null;
+}
+
+function getHomeDkIconUrl(value) {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (/^\/api\/home\/icon\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(raw)) return raw;
+  return null;
+}
+
+function compareHomeDkContainers(a, b) {
+  const aGroup = getHomeDkHttpUrl(a.web_url) ? 0 : 1;
+  const bGroup = getHomeDkHttpUrl(b.web_url) ? 0 : 1;
+  if (aGroup !== bGroup) return aGroup - bGroup;
+  return String(a.name || "").localeCompare(String(b.name || ""), undefined, { numeric: true, sensitivity: "base" });
+}
+
+const HOME_DK_SUPPORT_SUFFIXES = ["-postgres", "-redis", "-meilisearch", "-machine-learning", "-agent", "-db", "-worker"];
+
+function getHomeDkUiGroup(c) {
+  const raw = String((c && c.ui_group) || "").toLowerCase();
+  if (raw === "main" || raw === "support") return raw;
+  const name = String((c && c.name) || "").toLowerCase();
+  if (!c || !c.icon_url || HOME_DK_SUPPORT_SUFFIXES.some(suffix => name.endsWith(suffix))) return "support";
+  return "main";
+}
+
+function buildHomeDkCard(c) {
+  const health = String(c.health || "none");
+  let stateClass = "st-ok";
+  if (health === "unhealthy") stateClass = "st-err";
+  else if (health === "starting") stateClass = "st-warn";
+  const cpu = Number.isFinite(c.cpu_percent) ? Number(c.cpu_percent) : null;
+  const mem = Number.isFinite(c.memory_bytes) ? Number(c.memory_bytes) : null;
+  const cpuText = cpu === null ? "N/D" : cpu.toFixed(1) + "%";
+  const memText = mem === null ? "N/D" : Math.round(mem / (1024 * 1024)).toLocaleString("it-IT") + " MiB";
+  const barPct = cpu === null ? 0 : Math.max(0, Math.min(100, cpu));
+  const cpuHotClass = cpu !== null && cpu >= 90 ? " cpu-edge-hot" : "";
+  const cpuEdgeStyle = `--cpu-bar:${barPct.toFixed(1)}%`;
+  const healthLabel = health === "healthy" ? "healthy" : (health === "unhealthy" ? "unhealthy" : (health === "starting" ? "health: starting" : (c.state || "running")));
+  const webUrl = getHomeDkHttpUrl(c.web_url);
+  const iconUrl = webUrl ? getHomeDkIconUrl(c.icon_url) : null;
+  const isBackend = !webUrl;
+  const hasCpuLimit = c.has_cpu_limit === true;
+  const quotaLabel = formatCpuQuota(c.cpu_quota);
+  const quotaBadge = quotaLabel ? ` <span class="home-dk-quota${hasCpuLimit ? " is-limited" : ""}" title="${hasCpuLimit ? "Quota CPU: limite impostato" : "Quota CPU: tutti i core host"}">(${quotaLabel}c)</span>` : "";
+  const cardTag = webUrl ? "a" : "div";
+  const linkAttrs = webUrl ? ` href="${escapeHtml(webUrl)}" target="_blank" rel="noopener noreferrer"` : "";
+  const clickClass = webUrl ? " is-clickable" : "";
+  const backendClass = isBackend ? " is-backend" : "";
+  const extIcon = webUrl ? '<span class="home-dk-ext" aria-hidden="true">↗</span>' : "";
+  const iconFallback = `<span class="home-dk-icon-fallback" style="${iconUrl ? "display:none" : "display:grid"}">${isBackend ? HOME_DK_BACKEND_ICON_SVG : HOME_DK_APP_ICON_SVG}</span>`;
+  const iconImage = iconUrl ? `<img src="${escapeHtml(iconUrl)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">` : "";
+  const cardTitle = `${c.name || ""} · ${healthLabel}${webUrl ? " · " + webUrl : ""}`;
+  const uiGroup = getHomeDkUiGroup(c);
+  const moveTarget = uiGroup === "main" ? "support" : "main";
+  const moveSymbol = uiGroup === "main" ? "↓" : "↑";
+  const moveTitle = uiGroup === "main" ? "Sposta in Servizi di supporto" : "Sposta in Applicazioni principali";
+  const moveButton = `<button type="button" class="home-dk-move" data-name="${escapeHtml(c.name || "")}" data-target="${moveTarget}" title="${moveTitle}" aria-label="${moveTitle}" onclick="moveHomeDockerGroup(event, this)">${moveSymbol}</button>`;
+  return `<${cardTag} class="home-dk-card ${stateClass}${clickClass}${backendClass}${cpuHotClass}" style="${cpuEdgeStyle}"${linkAttrs} title="${escapeHtml(cardTitle)}">
+      <span class="home-dk-icon">${iconImage}${iconFallback}</span>
+      <div class="home-dk-card-body">
+        <div class="home-dk-card-top"><span class="home-dk-dot"></span><span class="home-dk-name">${escapeHtml(c.name || "?")}</span>${c.update_available ? '<span class="home-dk-upd" title="Aggiornamento disponibile (WUD)">UPD</span>' : ''}${moveButton}${extIcon}</div>
+        <div class="home-dk-card-stats"><span class="home-dk-cpu-stat">CPU <b>${escapeHtml(cpuText)}</b>${quotaBadge}</span><span class="home-dk-mem-stat" title="RAM attiva (Page Cache esclusa)"><b>${escapeHtml(memText)}</b></span></div>
+        <div class="home-dk-card-bar"><span style="width:${barPct.toFixed(1)}%"></span></div>
+      </div>
+    </${cardTag}>`;
+}
+
+function applyHomeDkSupportCollapse() {
+  const cards = document.getElementById("home-dk-support-cards");
+  const arrow = document.getElementById("home-dk-support-arrow");
+  const toggle = document.getElementById("home-dk-support-toggle");
+  if (!cards) return;
+  cards.hidden = homeDkSupportCollapsed;
+  if (arrow) arrow.textContent = homeDkSupportCollapsed ? "▸" : "▾";
+  if (toggle) toggle.setAttribute("aria-expanded", homeDkSupportCollapsed ? "false" : "true");
+}
+
+function toggleHomeDkSupport() {
+  homeDkSupportCollapsed = !homeDkSupportCollapsed;
+  applyHomeDkSupportCollapse();
+}
+
+function renderHomeDockerCards(containers) {
+  const box = document.getElementById("home-dk-cards");
+  if (!box) return;
+  const supportWrap = document.getElementById("home-dk-support");
+  const supportBox = document.getElementById("home-dk-support-cards");
+  const mainHead = document.getElementById("home-dk-main-head");
+  const supportTitle = document.getElementById("home-dk-support-title");
+  const list = Array.isArray(containers) ? containers.slice().sort(compareHomeDkContainers) : [];
+  const mainList = list.filter(c => getHomeDkUiGroup(c) === "main");
+  const supportList = list.filter(c => getHomeDkUiGroup(c) === "support");
+  if (mainHead) mainHead.textContent = `APPLICAZIONI PRINCIPALI (${mainList.length})`;
+  box.innerHTML = mainList.length
+    ? mainList.map(buildHomeDkCard).join("")
+    : `<div class="home-dk-empty">${list.length ? "Nessuna applicazione principale" : "Nessun container attivo"}</div>`;
+  if (supportWrap && supportBox) {
+    if (!supportList.length) {
+      supportWrap.hidden = true;
+      supportBox.innerHTML = "";
+    } else {
+      supportWrap.hidden = false;
+      if (supportTitle) supportTitle.textContent = `SERVIZI DI SUPPORTO / INFRASTRUTTURA (${supportList.length})`;
+      supportBox.innerHTML = supportList.map(buildHomeDkCard).join("");
+      applyHomeDkSupportCollapse();
+    }
+  }
+}
+
+function moveHomeDockerGroup(ev, btn) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  const name = btn && btn.dataset ? btn.dataset.name : "";
+  const target = btn && btn.dataset ? btn.dataset.target : "";
+  if (!name || (target !== "main" && target !== "support")) return;
+  btn.disabled = true;
+  api("/api/home/docker/group", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, group: target })
+  }).then(d => {
+    if (!d || !d.ok) throw new Error((d && d.error) || "Salvataggio non riuscito");
+    loadHomeDocker();
+  }).catch(e => {
+    btn.disabled = false;
+    alert("Errore spostamento container: " + (e.message || e));
+  });
+}
+
+function showHomeDockerUnavailable(message) {
+  const cards = document.getElementById("home-dk-cards");
+  const supportWrap = document.getElementById("home-dk-support");
+  const mainHead = document.getElementById("home-dk-main-head");
+  if (mainHead) mainHead.textContent = "APPLICAZIONI PRINCIPALI (0)";
+  if (cards) cards.innerHTML = `<div class="home-dk-empty">${escapeHtml(message)}</div>`;
+  if (supportWrap) supportWrap.hidden = true;
+}
+
+function loadHomeDocker() {
+  api("/api/home/docker", {cache: "no-store"}).then(data => {
+    const docker = data.docker || {};
+    const wud = data.wud || {};
+    const statusEl = document.getElementById("home-dk-status");
+    if (!docker.available) {
+      ["run", "health", "ram", "cpu"].forEach(id => setHomeDkMetric(id, "N/D", "Docker non disponibile", 0, ""));
+      showHomeDockerUnavailable(docker.error || "Docker non raggiungibile");
+      if (statusEl) statusEl.innerText = docker.error || "Docker non raggiungibile";
+    } else {
+      const running = Number(docker.running) || 0;
+      const total = Number(docker.total) || 0;
+      setHomeDkMetric("run", `${running}/${total}`, "attivi / totali", total ? running / total * 100 : 0, "");
+      const h = docker.health || {};
+      const healthTotal = Number(h.total) || 0;
+      const healthy = Number(h.healthy) || 0;
+      const unhealthy = Number(h.unhealthy) || 0;
+      const starting = Number(h.starting) || 0;
+      const restarting = Number(h.restarting) || 0;
+      let healthSub = healthTotal > 0 ? "healthy / healthcheck" : "nessun healthcheck";
+      let healthState = "";
+      if (unhealthy > 0 || restarting > 0) {
+        const parts = [];
+        if (unhealthy > 0) parts.push(`${unhealthy} unhealthy`);
+        if (restarting > 0) parts.push(`${restarting} restarting`);
+        healthSub = parts.join(" · ");
+        healthState = unhealthy > 0 ? "bad" : "warn";
+      } else if (starting > 0) {
+        healthSub = `${starting} in avvio`;
+        healthState = "warn";
+      }
+      setHomeDkMetric("health", healthTotal > 0 ? `${healthy}/${healthTotal}` : "--", healthSub, healthTotal > 0 ? healthy / healthTotal * 100 : 0, healthState);
+      const memBytes = Number.isFinite(docker.memory_bytes) ? Number(docker.memory_bytes) : null;
+      const hostMem = Number.isFinite(docker.host_memory_bytes) && docker.host_memory_bytes > 0 ? Number(docker.host_memory_bytes) : null;
+      const memText = memBytes === null ? "N/D" : (memBytes / (1024 ** 3)).toFixed(1) + " GiB";
+      setHomeDkMetric("ram", memText, hostMem ? "container / host" : "container", memBytes !== null && hostMem ? memBytes / hostMem * 100 : 0, "");
+      const cpuPct = Number.isFinite(docker.cpu_percent) ? Number(docker.cpu_percent) : null;
+      setHomeDkMetric("cpu", cpuPct === null ? "N/D" : cpuPct.toFixed(1) + "%", "uso container", cpuPct === null ? 0 : cpuPct, "");
+      renderHomeDockerCards(docker.containers || []);
+      if (statusEl) statusEl.innerText = "Aggiornato " + new Date().toLocaleTimeString("it-IT");
+    }
+    if (wud.available) {
+      const updates = Number(wud.updates_count) || 0;
+      const watched = Number(wud.watched) || 0;
+      setHomeDkMetric("wud", String(updates), watched ? `su ${watched} monitorati` : "aggiornamenti", watched ? updates / watched * 100 : 0, updates > 0 ? "warn" : "");
+    } else {
+      setHomeDkMetric("wud", "--", "non disponibile", 0, "");
+    }
+  }).catch(error => {
+    ["run", "health", "wud", "ram", "cpu"].forEach(id => setHomeDkMetric(id, "N/D", "", 0, ""));
+    showHomeDockerUnavailable("Telemetria Docker non disponibile");
+    const statusEl = document.getElementById("home-dk-status");
+    if (statusEl) statusEl.innerText = "Errore: " + (error.message || error);
+  });
+}
+
+function startHomeDockerPolling() {
+  loadHomeDocker();
+  if (homeDockerTimer) clearInterval(homeDockerTimer);
+  homeDockerTimer = setInterval(loadHomeDocker, 10000);
+}
+
+function stopHomeDockerPolling() {
+  if (homeDockerTimer) {
+    clearInterval(homeDockerTimer);
+    homeDockerTimer = null;
+  }
+}
+
+function loadContainerStats() {
+  api("/api/containers").then(data => {
+    document.getElementById("docker-status").innerText = data.error || "Aggiornamento ogni 10 secondi";
+    if (!data.available) {
+      ["docker-count", "docker-cpu", "docker-memory", "docker-top"].forEach(id => document.getElementById(id).innerText = "N/D");
+      return;
+    }
+    document.getElementById("docker-count").innerText = `${data.running} / ${data.total}`;
+    document.getElementById("docker-cpu").innerText = Number.isFinite(data.cpu_percent) ? data.cpu_percent.toFixed(1) + "%" : "N/D";
+    document.getElementById("docker-memory").innerText = formatContainerMemory(data.memory_bytes);
+    document.getElementById("docker-top").innerText = data.top_memory_bytes === null ? "N/D" : `${data.top_name} · ${formatContainerMemory(data.top_memory_bytes)}`;
+  }).catch(error => {
+    document.getElementById("docker-status").innerText = "Errore: " + error.message;
+    ["docker-count", "docker-cpu", "docker-memory", "docker-top"].forEach(id => document.getElementById(id).innerText = "N/D");
+  });
+}
+
+function applyCpu(profile) {
+  const thermal = lastCpuThermalStatus;
+  if (thermal && thermal.enabled) {
+    const label = THERMAL_PROFILE_LABELS[profile] || profile;
+    if (!confirm("AUTO TERMICO è attivo. Applicare manualmente il profilo " + label + " e mettere in pausa l'automatico?")) return;
+  }
+  document.getElementById("cpu-out").style.display = "block";
+  document.getElementById("cpu-out").innerText = "Applicazione profilo " + profile + " in corso...";
+  api("/api/cpu_set", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ profile, manual: true })
+  }).then(d => {
+    document.getElementById("cpu-out").innerText = d.output || d.error || "";
+    if (d.auto_paused) {
+      thermalFormDirty = false;
+      const msg = document.getElementById("thermal-save-msg");
+      if (msg) msg.innerText = "AUTO TERMICO messo in pausa per scelta manuale.";
+    }
+    setTimeout(loadCpu, 300);
+  }).catch(e => {
+    document.getElementById("cpu-out").innerText = "Errore: " + (e.message || e);
+  });
+}
+
+function updateBrightnessButtons(percent) {
+  const target = (percent === null || percent === undefined) ? null : Number(percent);
+  document.querySelectorAll(".brightness-btn").forEach(btn => {
+    btn.classList.toggle("active-profile", target !== null && Number(btn.dataset.brightness) === target);
+  });
+}
+
+function setBrightness(percent) {
+  api("/api/brightness_set", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ percent: Number(percent) })
+  }).then(d => {
+    if (!d.ok && d.error) alert(d.error);
+    const b = d.brightness || {};
+    const slider = document.getElementById("brightness-slider");
+    const sliderValue = document.getElementById("brightness-value");
+    if (b.available) {
+      slider.value = b.percent;
+      sliderValue.innerText = b.percent + "%";
+      updateBrightnessButtons(b.percent);
+    }
+  }).catch(e => alert(e.message || e));
+}
+
+function runSetup(action) {
+  if (action === "uninstall_zvm_extra" && !confirm("Vuoi disinstallare ZVM-Extra?")) return;
+  const box = document.getElementById("setup-out");
+  box.innerText = action === "install_zvm_extra"
+    ? "Compilazione e installazione sull'host ZimaOS in corso... (puo richiedere fino a 10 minuti)"
+    : "Esecuzione automatica sull'host ZimaOS in corso... (attendi 15-60 secondi)";
+  api("/api/setup_action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action })
+  }).then(d => box.innerText = d.output)
+    .catch(e => box.innerText = "Errore: " + e);
+}
+
+function initDuplicateStatus() {
+  api("/api/duplicates/status", {cache: "no-store"}).then(data => {
+    if (data.running) {
+      document.getElementById("duplicates-start").disabled = true;
+      pollDuplicateStatus();
+      if (duplicateTimer) clearInterval(duplicateTimer);
+      duplicateTimer = setInterval(pollDuplicateStatus, 1000);
+    } else if (data.progress && !String(data.progress).startsWith("Scansione notturna")) {
+      pollDuplicateStatus();
+    }
+  }).catch(() => {});
+}
+
+window.onload = function() {
+  updateDuplicateScope();
+  initHomeIcons();
+  refreshNightlyStatus();
+  if (nightlyTimer) clearInterval(nightlyTimer);
+  nightlyTimer = setInterval(refreshNightlyStatus, 5000);
+  refreshAppStatus();
+  if (statusTimer) clearInterval(statusTimer);
+  statusTimer = setInterval(refreshAppStatus, 2000);
+  initDuplicateStatus();
+  browse("src", "");
+  browse("dst", "");
+  updateCronFreq();
+  pollPowerStatus();
+  startHomeDockerPolling();
+};
+
+
+
+let homeGroups = [], homeIcons = [], homeEditing = false, hmCtx = null;
+function buildServerSshUrl(url, sshTarget) {
+  const target = String(sshTarget || "").trim();
+  if (target) {
+    if (/^https?:\/\//i.test(target)) {
+      try {
+        const parsed = new URL(target);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") return parsed.href;
+      } catch (error) {}
+      return null;
+    }
+    if (/^[A-Za-z0-9._-]+(?::\d{1,5})?$/.test(target) || /^\[[0-9A-Fa-f:]+\](?::\d{1,5})?$/.test(target)) {
+      return `http://${target}/`;
+    }
+    return null;
+  }
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return `http://${parsed.hostname}:7681/`;
+  } catch (error) {
+    return null;
+  }
+}
+function isHomeItemSshEnabled(it) {
+  return Boolean(it && it.ssh_enabled === true);
+}
+function renderHomeLinkItem(it, gi, ii, withSsh) {
+  const fb = escapeHtml((it.name || "??").slice(0, 2).toUpperCase());
+  const ic = it.icon ? `<img loading="lazy" decoding="async" src="/icone/${escapeHtml(it.icon)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">` : "";
+  const icon = `<span class="home-icon">${ic}<span class="home-icon-fallback" style="${it.icon?'display:none':'display:grid'}">${fb}</span></span>`;
+  const mainLink = `<a class="home-link-main${withSsh ? " home-node-main" : ""}" href="${escapeHtml(it.url)}" title="${escapeHtml(it.url)}" target="_blank" rel="noopener noreferrer" onclick="if(homeEditing){event.preventDefault();}">${icon}<span class="home-link-text"><span class="home-link-name">${escapeHtml(it.name)}</span></span></a>`;
+  const sshUrl = withSsh ? buildServerSshUrl(it.url, it.ssh_target) : null;
+  const sshLink = sshUrl ? `<a class="home-node-ssh" href="${escapeHtml(sshUrl)}" title="Apri terminale SSH (${escapeHtml(sshUrl)})" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation(); if(homeEditing){event.preventDefault();}">&gt;_ SSH</a>` : "";
+  const editBtns = `<div class="home-edit-btns"><button class="home-mini-btn" onclick="moveHomeItem(${gi},${ii},-1)">↑</button><button class="home-mini-btn" onclick="moveHomeItem(${gi},${ii},1)">↓</button><button class="home-mini-btn" onclick="openHomeModal(${gi},${ii})">✏️</button><button class="home-mini-btn" onclick="delHomeItem(${gi},${ii})">🗑️</button></div>`;
+  return `<div class="home-link${withSsh ? " home-node-card" : ""}">${mainLink}${sshLink}${editBtns}</div>`;
+}
+function renderHomeGrid() {
+  const c = document.getElementById("home-grid-container");
+  c.className = "home-grid" + (homeEditing ? " home-editing" : "");
+  c.innerHTML = homeGroups.map((g, gi) => {
+    return `<section class="home-group"><h2 style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><span>${escapeHtml(g.group)}</span><span class="home-edit-btns"><button class="home-mini-btn" title="Sposta a sinistra" onclick="moveHomeGroup(${gi},-1)">←</button><button class="home-mini-btn" title="Sposta a destra" onclick="moveHomeGroup(${gi},1)">→</button><button class="home-mini-btn" title="Rinomina sezione" onclick="renameHomeGroup(${gi})">✏️</button></span></h2><div class="home-group-items">${g.items.map((it, ii) => renderHomeLinkItem(it, gi, ii, isHomeItemSshEnabled(it))).join("")}</div><button class="home-add-btn" onclick="openHomeModal(${gi},-1)">+ Aggiungi</button></section>`;
+  }).join("");
+}
+function toggleHomeEdit() { homeEditing = !homeEditing; document.getElementById("tab-edit-bar").style.display = homeEditing ? "block" : "none"; if (homeEditing) renderTabEditor(); const b = document.getElementById("home-edit-toggle"); b.style.background = homeEditing ? "var(--primary)" : ""; b.style.color = homeEditing ? "#fff" : ""; renderHomeGrid(); }
+function persistHome() { api("/api/home-links", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({groups: homeGroups}) }).then(d => { if (!d || !d.ok) throw new Error((d && d.error) || "Salvataggio non riuscito"); }).catch(e => alert("Errore salvataggio Home: " + (e.message || e))); renderHomeGrid(); }
+
+function moveHomeGroup(gi, d) { const ni = gi + d; if (ni < 0 || ni >= homeGroups.length) return; [homeGroups[gi], homeGroups[ni]] = [homeGroups[ni], homeGroups[gi]]; persistHome(); }
+function renameHomeGroup(gi) { const n = prompt("Nuovo nome sezione:", homeGroups[gi].group); if (!n || !n.trim()) return; homeGroups[gi].group = n.trim(); persistHome(); }
+
+function moveHomeItem(gi, ii, d) { const arr = homeGroups[gi].items, ni = ii + d; if (ni < 0 || ni >= arr.length) return; [arr[ii], arr[ni]] = [arr[ni], arr[ii]]; persistHome(); }
+function delHomeItem(gi, ii) { if (!confirm("Eliminare " + homeGroups[gi].items[ii].name + "?")) return; homeGroups[gi].items.splice(ii, 1); persistHome(); }
+function updateHmSshFields() {
+  const enabled = document.getElementById("hm-ssh-enabled").checked;
+  const wrap = document.getElementById("hm-ssh-target-wrap");
+  if (wrap) wrap.style.display = enabled ? "block" : "none";
+}
+function openHomeModal(gi, ii) {
+  hmCtx = {gi, ii}; const it = ii >= 0 ? homeGroups[gi].items[ii] : {name: "", url: "http://127.0.0.132:", icon: "", ssh_enabled: false, ssh_target: ""};
+  document.getElementById("hm-title").innerText = ii >= 0 ? "Modifica collegamento" : "Nuovo collegamento (" + homeGroups[gi].group + ")";
+  document.getElementById("hm-name").value = it.name || ""; document.getElementById("hm-url").value = it.url || "";
+  document.getElementById("hm-ssh-enabled").checked = it.ssh_enabled === true;
+  document.getElementById("hm-ssh-target").value = it.ssh_target || "";
+  document.getElementById("hm-icon").innerHTML = '<option value="">-- Nessuna icona (iniziali) --</option>' + homeIcons.map(f => `<option value="${escapeHtml(f)}" ${f===it.icon?"selected":""}>${escapeHtml(f)}</option>`).join("");
+  updateHmSshFields();
+  updateHmPreview();
+  document.getElementById("hm-modal").classList.add("open");
+}
+
+function updateHmPreview() {
+  const v = document.getElementById("hm-icon").value, img = document.getElementById("hm-preview"), fb = document.getElementById("hm-prev-fb");
+  fb.textContent = (document.getElementById("hm-name").value || "??").slice(0,2).toUpperCase();
+  if (v) { img.src = "/icone/" + encodeURIComponent(v); img.style.display = "block"; fb.style.display = "none"; }
+  else { img.style.display = "none"; fb.style.display = "grid"; }
+}
+function downloadHmIcon() {
+  const inp = document.getElementById("hm-dl-name"), btn = document.getElementById("hm-dl-btn"), q = inp.value.trim();
+  if (!q) return;
+  btn.disabled = true; btn.textContent = "...";
+  api("/api/fetch-icon", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({name: q}) }).then(d => {
+    btn.disabled = false; btn.textContent = "Scarica";
+    if (!d.ok) return alert(d.error || "Errore download");
+    homeIcons = d.icons || homeIcons; inp.value = "";
+    document.getElementById("hm-icon").innerHTML = '<option value="">-- Nessuna icona (iniziali) --</option>' + homeIcons.map(f => `<option value="${escapeHtml(f)}" ${f===d.icon?"selected":""}>${escapeHtml(f)}</option>`).join("");
+    updateHmPreview();
+  }).catch(e => { alert(e.message || e); btn.disabled = false; btn.textContent = "Scarica"; });
+}
+
+function closeHomeModal() { document.getElementById("hm-modal").classList.remove("open"); }
+function saveHomeModal() {
+  const name = document.getElementById("hm-name").value.trim(), url = document.getElementById("hm-url").value.trim(), icon = document.getElementById("hm-icon").value;
+  const sshEnabled = document.getElementById("hm-ssh-enabled").checked;
+  const sshTarget = sshEnabled ? document.getElementById("hm-ssh-target").value.trim() : "";
+  if (!name || !url) return;
+  const item = {name, url, icon, ssh_enabled: sshEnabled, ssh_target: sshTarget};
+  if (hmCtx.ii >= 0) homeGroups[hmCtx.gi].items[hmCtx.ii] = item; else homeGroups[hmCtx.gi].items.push(item);
+  closeHomeModal(); persistHome();
+}
+const __hd = window.__HOME_INIT__ || {}; homeGroups = __hd.groups || []; homeIcons = __hd.icons || []; renderHomeGrid();
+
+function applySavedTabs() {
+  const bar = document.querySelector(".tabs"), act = document.querySelector(".tabs-actions");
+  const saved = JSON.parse(localStorage.getItem("zima_tabs_cfg") || "null");
+  if (!saved) return;
+  const map = {}; bar.querySelectorAll(".tab[data-tid]").forEach(el => map[el.dataset.tid] = el);
+  saved.forEach(x => { if (map[x.id]) { map[x.id].textContent = x.label; bar.insertBefore(map[x.id], act); } });
+}
+function renderTabEditor() {
+  const tabs = [...document.querySelectorAll(".tabs .tab[data-tid]")];
+  document.getElementById("tab-edit-list").innerHTML = tabs.map((t, i) => `<div style="display:flex;align-items:center;gap:4px;background:#0f172a;border:1px solid var(--border);padding:4px 8px;border-radius:7px;font-size:0.8rem;"><span>${escapeHtml(t.textContent)}</span><button class="home-mini-btn" onclick="moveTopTab(${i},-1)">←</button><button class="home-mini-btn" onclick="moveTopTab(${i},1)">→</button><button class="home-mini-btn" onclick="renameTopTab(${i})">✏️</button></div>`).join("");
+}
+function saveTopTabs() {
+  const cfg = [...document.querySelectorAll(".tabs .tab[data-tid]")].map(t => ({id: t.dataset.tid, label: t.textContent}));
+  localStorage.setItem("zima_tabs_cfg", JSON.stringify(cfg)); renderTabEditor();
+}
+function moveTopTab(i, d) {
+  const bar = document.querySelector(".tabs"), tabs = [...bar.querySelectorAll(".tab[data-tid]")], ni = i + d;
+  if (ni < 0 || ni >= tabs.length) return;
+  if (d < 0) bar.insertBefore(tabs[i], tabs[ni]); else bar.insertBefore(tabs[ni], tabs[i]);
+  saveTopTabs();
+}
+function renameTopTab(i) {
+  const t = [...document.querySelectorAll(".tabs .tab[data-tid]")][i], n = prompt("Nome scheda:", t.textContent);
+  if (n && n.trim()) { t.textContent = n.trim(); saveTopTabs(); }
+}
+document.querySelectorAll(".tabs .tab").forEach(t => { const m = (t.getAttribute("onclick")||"").match(/showTab\('([^']+)'/); if (m && m[1] !== "home") t.dataset.tid = m[1]; });
+applySavedTabs();
+
+
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden && typeof loadSmartStatus === "function") { const active = document.querySelector(".tab.active"); if (active && active.dataset.tid === "disks") loadSmartStatus(false); } });
+
+</script>
+</body>
+</html>
