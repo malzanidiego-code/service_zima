@@ -170,13 +170,14 @@ service_zima/
 ├── .gitignore                           # Esclude stato/, icone/, cache, .env, log, sqlite, smoke
 ├── README.md                            # Questo documento
 ├── NOTE_REVISIONE.md                    # Storico dettagliato delle revisioni
-└── test_service_zima_*.py               # Suite di test automatici (unittest, 58 test)
+└── test_service_zima_*.py               # Suite di test automatici (unittest, 66 test)
     ├── test_service_zima_cpu_percent.py          # Percentuale CPU Docker per container
     ├── test_service_zima_docker_groups.py        # Gruppi Home, override JSON, endpoint /api/home/docker/group
     ├── test_service_zima_docker_memory.py        # RAM netta Docker, SSH Home, endpoint HTTP
     ├── test_service_zima_dup_ui.py               # Pannello stato scansione File duplicati
     ├── test_service_zima_home_docker_autonomy.py # Telemetria Home autonoma da home_links.json
     ├── test_service_zima_release_v148.py         # Link chicohaager, percorso backup configurabile, versione e documentazione v1.4.8
+    ├── test_service_zima_review_20261228.py      # Hardening: escaping JSON in pagina, cron, CSRF Origin, mkdir, run_on_host, icone
     ├── test_service_zima_thermal_policy.py       # Profili CPU, regolatore termico, anti-flapping, Profili 24H, endpoint HTTP
     └── test_service_zima_trash_cleanup.py        # Cestini standard, dedup inode, svuotamento read-only
 ```
@@ -213,7 +214,11 @@ I test non richiedono Docker, ZimaOS o file di stato preesistenti: possono esser
 
 ## Sicurezza
 
-Il container gira con `privileged: true` e monta `/var/run/docker.sock`, `/sys`, `/DATA` e `/media` per poter leggere sensori, dischi e container e per eseguire rsync/smartctl/azioni sull'host: installalo solo su una rete fidata e imposta sempre `PANEL_PASS` nel file `.env`.
+Il container gira con `privileged: true` e monta `/var/run/docker.sock`, `/sys`, `/DATA` e `/media` per poter leggere sensori, dischi e container e per eseguire rsync/smartctl/azioni sull'host: installalo solo su una rete fidata e imposta sempre `PANEL_PASS` nel file `.env` (se manca, all'avvio viene stampato un avviso nei log).
+
+- Le richieste `POST` sono rifiutate se l'header `Origin` non coincide esattamente con l'`Host` della richiesta.
+- I dati della Home sono incorporati nella pagina con escaping sicuro per `<script>` e i nomi cartella usati negli script Cron vengono sanitizzati.
+- Il server HTTP applica un timeout di 30 secondi per connessione e limita download icone e body `POST`.
 
 ## Licenza e crediti
 

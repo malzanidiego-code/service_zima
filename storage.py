@@ -269,15 +269,14 @@ def is_safe_path(path: str, require_destructive: bool = False) -> bool:
             if not os.path.isdir(parent):
                 return False
             norm = parent
+        mountpoints = {m["mountpoint"] for m in _parse_mountinfo()}
         for vol in discover_volumes():
             if require_destructive and vol["category"] == "network":
                 continue
             root = os.path.realpath(vol["path"])
             if norm == root or norm.startswith(root.rstrip("/") + "/"):
                 # Verifica che il mountpoint sia ancora presente nel mountinfo.
-                if vol["path"] == "/DATA" or any(
-                    m["mountpoint"] == vol["path"] for m in _parse_mountinfo()
-                ):
+                if vol["path"] == "/DATA" or vol["path"] in mountpoints:
                     return True
     except (OSError, ValueError):
         return False

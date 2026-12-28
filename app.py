@@ -608,6 +608,7 @@ def nightly_scheduler():
 
 prev_cpu = None
 prev_cpu_cores = {}
+_cpu_usage_lock = threading.Lock()
 
 
 def format_bytes(size):
@@ -653,48 +654,52 @@ def get_cached_io_device_mappings():
         return list(_disk_io_mappings_cache)
 
 
+_disk_io_state_lock = threading.Lock()
+
+
 def get_disk_io_stats():
     """Velocità I/O calcolate dai contatori cumulativi del kernel e dai mount attivi."""
     global _disk_io_previous, _disk_io_previous_at
-    now = time.monotonic()
-    elapsed = max(0.001, now - (_disk_io_previous_at or now))
-    counters = {}
-    try:
-        with open("/proc/diskstats", "r", encoding="utf-8") as handle:
-            for line in handle:
-                fields = line.split()
-                if len(fields) >= 10:
-                    # I campi sectors_read / sectors_written sono contatori cumulativi.
-                    counters[fields[2]] = (int(fields[5]) * 512, int(fields[9]) * 512)
-    except (OSError, ValueError):
+    with _disk_io_state_lock:
+        now = time.monotonic()
+        elapsed = max(0.001, now - (_disk_io_previous_at or now))
         counters = {}
+        try:
+            with open("/proc/diskstats", "r", encoding="utf-8") as handle:
+                for line in handle:
+                    fields = line.split()
+                    if len(fields) >= 10:
+                        # I campi sectors_read / sectors_written sono contatori cumulativi.
+                        counters[fields[2]] = (int(fields[5]) * 512, int(fields[9]) * 512)
+        except (OSError, ValueError):
+            counters = {}
 
-    devices = []
-    current = {}
-    for mapping in get_cached_io_device_mappings():
-        name = mapping["device"]
-        values = counters.get(name)
-        read_rate = write_rate = None
-        if values is not None:
-            current[name] = values
-            previous = _disk_io_previous.get(name)
-            if previous:
-                read_rate = max(0, values[0] - previous[0]) / elapsed / 1_000_000
-                write_rate = max(0, values[1] - previous[1]) / elapsed / 1_000_000
-        devices.append({
-            "label": mapping["label"],
-            "device": name,
-            "mount": mapping["mount"],
-            "available": values is not None and name in _disk_io_previous,
-            "read_mb_s": read_rate,
-            "write_mb_s": write_rate,
-        })
-    _disk_io_previous = current
-    _disk_io_previous_at = now
-    return {
-        "devices": devices,
-        "error": "" if devices else "Nessun dispositivo I/O associato ai volumi attivi.",
-    }
+        devices = []
+        current = {}
+        for mapping in get_cached_io_device_mappings():
+            name = mapping["device"]
+            values = counters.get(name)
+            read_rate = write_rate = None
+            if values is not None:
+                current[name] = values
+                previous = _disk_io_previous.get(name)
+                if previous:
+                    read_rate = max(0, values[0] - previous[0]) / elapsed / 1_000_000
+                    write_rate = max(0, values[1] - previous[1]) / elapsed / 1_000_000
+            devices.append({
+                "label": mapping["label"],
+                "device": name,
+                "mount": mapping["mount"],
+                "available": values is not None and name in _disk_io_previous,
+                "read_mb_s": read_rate,
+                "write_mb_s": write_rate,
+            })
+        _disk_io_previous = current
+        _disk_io_previous_at = now
+        return {
+            "devices": devices,
+            "error": "" if devices else "Nessun dispositivo I/O associato ai volumi attivi.",
+        }
 
 
 _smart_last_good = {}
@@ -804,8 +809,17 @@ def get_smart_status(force_refresh=False):
 
 def run_on_host(cmd_str, timeout=300):
     full_cmd = ["nsenter", "-t", "1", "-m", "-u", "-n", "-i", "bash", "-c", cmd_str]
-    res = subprocess.run(full_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
-    return res.returncode, res.stdout
+    try:
+        res = subprocess.run(full_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
+        return res.returncode, res.stdout
+    except FileNotFoundError:
+        return 127, "nsenter non disponibile nel container: comando host non eseguito."
+    except subprocess.TimeoutExpired as exc:
+        output = exc.stdout or ""
+        if isinstance(output, bytes):
+            output = output.decode("utf-8", "replace")
+        detail = f"Timeout dopo {timeout}s: comando host interrotto."
+        return 124, (output.rstrip() + "\n" + detail).strip()
 
 
 DEFAULT_SETUP_BACKUP_PATH = "/media/Backup"
@@ -880,19 +894,20 @@ def _read_proc_stat():
 
 def get_cpu_usage():
     global prev_cpu
-    try:
-        idle, total = _read_proc_stat()
-        if prev_cpu is None:
+    with _cpu_usage_lock:
+        try:
+            idle, total = _read_proc_stat()
+            if prev_cpu is None:
+                prev_cpu = (idle, total)
+                return "Calcolo..."
+            diff_idle = idle - prev_cpu[0]
+            diff_total = total - prev_cpu[1]
             prev_cpu = (idle, total)
-            return "Calcolo..."
-        diff_idle = idle - prev_cpu[0]
-        diff_total = total - prev_cpu[1]
-        prev_cpu = (idle, total)
-        if diff_total > 0:
-            usage = 100.0 * (1.0 - diff_idle / diff_total)
-            return f"{max(0.0, min(100.0, usage)):.1f}%"
-    except Exception:
-        pass
+            if diff_total > 0:
+                usage = 100.0 * (1.0 - diff_idle / diff_total)
+                return f"{max(0.0, min(100.0, usage)):.1f}%"
+        except Exception:
+            pass
     return "N/D"
 
 
@@ -982,31 +997,32 @@ def set_backlight_percent(percent):
 
 def get_cpu_core_usage():
     global prev_cpu_cores
-    current = {}
-    readings = []
-    try:
-        with open("/proc/stat", "r", encoding="utf-8") as stat_file:
-            for line in stat_file:
-                fields = line.split()
-                if not fields or not fields[0].startswith("cpu") or not fields[0][3:].isdigit():
-                    continue
-                name = fields[0]
-                counters = [int(value) for value in fields[1:9]]
-                idle = counters[3] + (counters[4] if len(counters) > 4 else 0)
-                total = sum(counters)
-                current[name] = (idle, total)
-                previous = prev_cpu_cores.get(name)
-                usage = None
-                if previous:
-                    diff_idle = idle - previous[0]
-                    diff_total = total - previous[1]
-                    if diff_total > 0:
-                        usage = max(0.0, min(100.0, 100.0 * (1.0 - diff_idle / diff_total)))
-                readings.append({"name": name.upper(), "usage": usage})
-        prev_cpu_cores = current
-    except (OSError, ValueError):
-        return []
-    return readings
+    with _cpu_usage_lock:
+        current = {}
+        readings = []
+        try:
+            with open("/proc/stat", "r", encoding="utf-8") as stat_file:
+                for line in stat_file:
+                    fields = line.split()
+                    if not fields or not fields[0].startswith("cpu") or not fields[0][3:].isdigit():
+                        continue
+                    name = fields[0]
+                    counters = [int(value) for value in fields[1:9]]
+                    idle = counters[3] + (counters[4] if len(counters) > 4 else 0)
+                    total = sum(counters)
+                    current[name] = (idle, total)
+                    previous = prev_cpu_cores.get(name)
+                    usage = None
+                    if previous:
+                        diff_idle = idle - previous[0]
+                        diff_total = total - previous[1]
+                        if diff_total > 0:
+                            usage = max(0.0, min(100.0, 100.0 * (1.0 - diff_idle / diff_total)))
+                    readings.append({"name": name.upper(), "usage": usage})
+            prev_cpu_cores = current
+        except (OSError, ValueError):
+            return []
+        return readings
 
 
 class DockerSocketConnection(http.client.HTTPConnection):
@@ -1556,9 +1572,6 @@ def _get_host_memory_total_bytes():
     return None
 
 def get_container_status():
-    now = time.time()
-    if _DOCKER_STATS_CACHE["data"] is not None and (now - _DOCKER_STATS_CACHE["ts"]) < _DOCKER_STATS_TTL:
-        return _DOCKER_STATS_CACHE["data"]
     with _DOCKER_STATS_LOCK:
         if _DOCKER_STATS_CACHE["data"] is not None and (time.time() - _DOCKER_STATS_CACHE["ts"]) < _DOCKER_STATS_TTL:
             return _DOCKER_STATS_CACHE["data"]
@@ -1743,9 +1756,6 @@ def _fetch_wud_status_uncached():
     }
 
 def get_wud_status():
-    now = time.time()
-    if _WUD_STATUS_CACHE["data"] is not None and (now - _WUD_STATUS_CACHE["ts"]) < _WUD_STATS_TTL:
-        return _WUD_STATUS_CACHE["data"]
     with _WUD_STATUS_LOCK:
         if _WUD_STATUS_CACHE["data"] is not None and (time.time() - _WUD_STATUS_CACHE["ts"]) < _WUD_STATS_TTL:
             return _WUD_STATUS_CACHE["data"]
@@ -3696,7 +3706,10 @@ def build_cron_command(src, dst, mode):
         raise ValueError("Modalità SINCRONIZZA (--delete) bloccata su volumi di rete.")
     src_clean = src.rstrip("/")
     dst_clean = dst.rstrip("/")
-    safe_name = (os.path.basename(src_clean) or "backup").replace(" ", "_")
+    # Nome usato nei report e dentro il comando bash generato: solo caratteri sicuri
+    # per evitare injection tramite nomi cartella con virgolette, $, backtick ecc.
+    raw_name = os.path.basename(src_clean) or "backup"
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_name).strip("._-") or "backup"
     report_file = os.path.join(storage.get_report_dir(), f"report_{safe_name}.txt")
     d_src = storage.get_disk_mount(src_clean)
     d_dst = storage.get_disk_mount(dst_clean)
@@ -3864,8 +3877,8 @@ def fetch_dashboard_icon(slug):
     for fname, u in urls:
         try:
             with urlopen(u, timeout=8) as r:
-                raw = r.read()
-                if len(raw) > 50:
+                raw = r.read(2 * 1024 * 1024 + 1)
+                if 50 < len(raw) <= 2 * 1024 * 1024:
                     with open(os.path.join(ICON_DIR, fname), "wb") as f: f.write(raw)
                     return {"ok": True, "icon": fname, "icons": get_home_links()["icons"]}
         except Exception:
@@ -3890,12 +3903,37 @@ def load_html_page():
         return handle.read()
 
 
+def _json_for_html_script(value):
+    """JSON sicuro da incorporare in <script>: evita chiusura tag e separatori JS."""
+    return (
+        json.dumps(value)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
 HTML_PAGE = load_html_page()
 
 
 
 
+def _is_same_origin(origin, host):
+    """True se Origin header corrisponde esattamente all'Host della richiesta."""
+    try:
+        parsed = urlparse(str(origin or "").strip())
+    except Exception:
+        return False
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False
+    return parsed.netloc.lower() == str(host or "").strip().lower()
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
+    timeout = 30
+
     def log_message(self, format, *args):
         pass
 
@@ -3903,6 +3941,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = json.dumps(obj).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -3917,6 +3957,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except Exception: pass
         self.send_response(401)
         self.send_header("WWW-Authenticate", 'Basic realm="service_zima"')
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", "0")
         self.end_headers()
         return False
@@ -3947,8 +3988,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+            self.send_header("X-Content-Type-Options", "nosniff")
             # dynamic length
-            page = HTML_PAGE.replace("window.__HOME_INIT__", json.dumps(get_home_links())).replace("__APP_VERSION__", APP_VERSION).encode("utf-8")
+            page = HTML_PAGE.replace("window.__HOME_INIT__", _json_for_html_script(get_home_links())).replace("__APP_VERSION__", APP_VERSION).encode("utf-8")
             self.send_header("Content-Length", str(len(page)))
             self.end_headers()
             self.wfile.write(page)
@@ -4193,7 +4235,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _do_post(self):
         h, o = self.headers.get("Host", ""), self.headers.get("Origin", "")
-        if o and h and not o.endswith("://" + h): return self.send_json({"ok": False, "error": "CSRF"}, 403)
+        if o and h and not _is_same_origin(o, h): return self.send_json({"ok": False, "error": "CSRF"}, 403)
         parsed = urlparse(self.path)
         try:
             length = int(self.headers.get("Content-Length", 0) or 0)
@@ -4325,8 +4367,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if parsed.path == "/api/mkdir":
             base = data.get("base", "")
             name = os.path.basename(data.get("name", "").strip())
-            if not name or not storage.is_safe_path(base, require_destructive=False):
+            if not name or name in (".", "..") or not storage.is_safe_path(base, require_destructive=False):
                 self.send_json({"ok": False, "error": "Percorso non valido"})
+                return
+            if not os.path.isdir(os.path.realpath(base)):
+                self.send_json({"ok": False, "error": "La cartella base non esiste o non è accessibile."})
                 return
             new_path = os.path.join(os.path.realpath(base), name)
             try:
@@ -4463,5 +4508,7 @@ if __name__ == "__main__":
     threading.Thread(target=_hash_cache_cleanup_loop, daemon=True).start()
     threading.Thread(target=thermal_controller_loop, daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    print(f"service_zima avviato sulla porta {PORT}")
+    if not PANEL_PASS:
+        print("ATTENZIONE: PANEL_PASS non impostata, pannello accessibile senza autenticazione.", flush=True)
+    print(f"service_zima avviato sulla porta {PORT}", flush=True)
     server.serve_forever()

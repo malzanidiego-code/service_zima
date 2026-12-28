@@ -31,9 +31,11 @@ services:
       - -c
       - |
         set -e
-        apt-get update && apt-get install -y --no-install-recommends bash util-linux rsync findutils smartmontools curl ca-certificates && rm -rf /var/lib/apt/lists/*
+        if ! command -v bash >/dev/null 2>&1 || ! command -v nsenter >/dev/null 2>&1 || ! command -v mountpoint >/dev/null 2>&1 || ! command -v rsync >/dev/null 2>&1 || ! command -v smartctl >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1 || ! command -v sha256sum >/dev/null 2>&1; then
+          apt-get update && apt-get install -y --no-install-recommends bash util-linux rsync findutils smartmontools curl ca-certificates && rm -rf /var/lib/apt/lists/*
+        fi
         mkdir -p /app/stato /app/stato/icons /app/icone /app/integrato_cache /app/tools /app/.cache/czkawka
-        if [ -f /app/requirements.txt ]; then
+        if [ -f /app/requirements.txt ] && grep -Eq '^[[:space:]]*[^#[:space:]]' /app/requirements.txt; then
           python3 -m pip install --no-cache-dir --disable-pip-version-check -r /app/requirements.txt || echo 'ATTENZIONE: pip install requirements.txt non riuscito; service_zima usa solo la libreria standard.';
         fi
         if [ ! -x /app/tools/czkawka_cli ] || ! /app/tools/czkawka_cli --version 2>/dev/null | grep -q '^czkawka 12.0.2$'; then

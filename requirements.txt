@@ -1,4 +1,5 @@
 # Service Zima non richiede librerie Python esterne: usa solo la libreria standard
 # di Python 3.11 (immagine python:3.11-slim in docker-compose.yml).
-# Il comando di avvio esegue comunque `pip install -r /app/requirements.txt` se il file
-# esiste, cosi' eventuali dipendenze aggiunte in futuro vengono installate al riavvio.
+# Il comando di avvio esegue `pip install -r /app/requirements.txt` solo se il file
+# contiene almeno una riga attiva (non commento), cosi' eventuali dipendenze aggiunte
+# in futuro vengono installate al riavvio senza rallentare l'avvio attuale.

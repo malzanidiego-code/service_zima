@@ -730,6 +730,27 @@ Altri appunti:
 - **README.md - Metodo B chiarito (backup `pre_readme_metodo_b_20261228`):** i tre comandi (`mkdir`, `cd`, `git clone`) sono ora in blocchi separati numerati, con il pulsante di copia per singolo comando; la nota sullo ZIP e' stata spostata fuori dal blocco bash.
 - Richiede `docker restart service_zima` per caricare `app.py` e il template aggiornato.
 
+### Revisione tecnica generale: hardening e ottimizzazione avvio (2026-12-28)
+- Backup pre-revisione: `X:\AppData\service_zima_archivio\backup\pre_revisione_generale_20261228\` (18 file: app, moduli, template, test, docs, compose, requirements, .gitignore; esclusi `.env`, `stato/`, `integrato_cache/`). `APP_VERSION` resta `1.4.8`.
+- **Sicurezza (`app.py`):**
+  - `__HOME_INIT__` incorporato nella pagina tramite `_json_for_html_script()` (`<`, `>`, `&`, U+2028/U+2029 escapati): un nome/URL/icona con `</script>` non puo' piu' chiudere il tag script (XSS memorizzato).
+  - `build_cron_command()`: `safe_name` sanitizzato in `[A-Za-z0-9._-]` prima di finire nel comando bash generato e nel nome report; elimina injection tramite nomi cartella con virgolette, `$()`, backtick (i percorsi restano quotati con `shlex.quote`).
+  - CSRF `POST`: `_is_same_origin()` confronta esattamente scheme `http/https` e `netloc` dell'`Origin` con l'`Host` (prima bastava un suffisso `://Host`).
+  - `Handler.timeout = 30` (connessioni lente), header `X-Content-Type-Options: nosniff` su HTML/JSON, `Cache-Control: no-store` sulle risposte JSON e 401.
+  - `/api/mkdir`: rifiuta `.` e `..` e richiede che la cartella base esista davvero.
+  - `fetch_dashboard_icon()`: download limitato a 2 MB.
+  - Avvio: avviso nei log se `PANEL_PASS` non e' impostata.
+- **Affidabilita' e concorrenza (`app.py`, `storage.py`):**
+  - `run_on_host()`: `FileNotFoundError` (nsenter assente) e `TimeoutExpired` restituiscono `(127, ...)` / `(124, ...)` invece di sollevare eccezioni (evita HTTP 500 in `/api/power/preflight`).
+  - Cache Docker/WUD (`get_container_status`, `get_wud_status`): lettura e aggiornamento sempre sotto lock.
+  - `get_cpu_usage`, `get_cpu_core_usage`, `get_disk_io_stats`: stato globale protetto da lock.
+  - `storage.is_safe_path()`: `/proc/self/mountinfo` letto una sola volta per chiamata invece che per ogni volume.
+- **Avvio container (`docker-compose.yml`, `requirements.txt`):** `apt-get update/install` eseguito solo se manca uno dei comandi richiesti; `pip install -r requirements.txt` eseguito solo se il file contiene righe attive (oggi solo commenti). Nessuna dipendenza aggiunta.
+- **Non modificato (annotato per il futuro):** `privileged: true`, `pid: host`, `/sys` rw e `docker.sock` restano necessari per sensori/profili CPU/azioni host; Basic Auth senza rate limit (usare `PANEL_PASS` e rete fidata); `storage.DEFAULT_REPORT_DIR` conserva il vecchio default `/media/Usb_1Tb/Backup/Report` con fallback `/DATA/Backup/Report`; `templates/index - Copia.html` e' una copia non usata e non e' nel backup Git.
+- **Test:** nuovo `test_service_zima_review_20261228.py` (8 test: escaping JSON/pagina, sanitizzazione cron, `run_on_host`, same-origin/CSRF HTTP, `/api/mkdir`, limite icone). Suite completa: **66 test, OK** (`python -B -m unittest discover -s . -p "test_service_zima_*.py"`). `py_compile` OK. Sintassi JS del template verificata in Chrome headless: script inline 1/1 OK, 65 handler inline OK.
+- **README.md:** conteggio test aggiornato a 66, elenco test con il nuovo file, sezione Sicurezza aggiornata con le protezioni introdotte.
+- Richiede `docker restart service_zima` (e, per le modifiche a `docker-compose.yml`, `docker compose up -d`) per caricare `app.py`, `storage.py` e il compose aggiornati.
+
 ## Prossimi sviluppi (TODO)
 - Nessuno al momento. (Rilascio v1.4.8 completato il 2026-12-28: profili CPU calibrati/anti-flapping 20s, crediti e link a chicohaager, percorso backup configurabile nel Kit Post-Installazione. Lo stato live `stato/thermal_policy.json` conserva ancora le soglie precedenti finche' non viene rimosso/risalvato dalla UI.)
 
