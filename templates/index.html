@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>service_zima - Control Panel</title>
+<link rel="icon" type="image/png" href="https://cdn-icons-png.flaticon.com/512/2906/2906274.png">
 <style>
   :root {
     --bg: #0f172a; --card: #1e293b; --border: rgba(255, 255, 255, 0.48); --text: #f8fafc;
@@ -560,9 +561,9 @@
         <div class="container-metric profile-box">
           <span>Profilo energetico</span>
           <div style="flex:1; display:flex; flex-direction:column; justify-content:space-evenly; gap:8px; margin-top:8px;">
-            <button id="btn-prof-eco" data-profile="eco" data-label="Eco / Silenzioso (Turbo OFF + Power)" class="btn btn-success profile-btn profile-btn-xs" onclick="applyCpu('eco')">Eco</button>
-            <button id="btn-prof-balance" data-profile="balance" data-label="Balance 15W/25W (Turbo ON + Balance)" class="btn profile-btn profile-btn-xs" onclick="applyCpu('balance')">Balance</button>
-            <button id="btn-prof-performance" data-profile="performance" data-label="Performance (Massima Potenza)" class="btn btn-warn profile-btn profile-btn-xs" onclick="applyCpu('performance')">Performance</button>
+            <button id="btn-prof-eco" data-profile="eco" data-label="Eco / Silenzioso · Turbo OFF · 10W / 15W (Power)" class="btn btn-success profile-btn profile-btn-xs" onclick="applyCpu('eco')">Eco</button>
+            <button id="btn-prof-balance" data-profile="balance" data-label="Balance · Turbo 70% · 15W / 25W (balance_power)" class="btn profile-btn profile-btn-xs" onclick="applyCpu('balance')">Balance</button>
+            <button id="btn-prof-performance" data-profile="performance" data-label="Performance · Turbo 80% · 25W / 35W" class="btn btn-warn profile-btn profile-btn-xs" onclick="applyCpu('performance')">Performance</button>
           </div>
         </div>
       </div>
@@ -581,42 +582,42 @@
         <div class="thermal-grid">
           <div class="thermal-band">
             <h4>Fascia 1 — Fresco</h4>
-            <div class="thermal-band-sub">Attiva il profilo preferito sotto la soglia di ingresso Carico; rientra dalla Fascia 2 sotto la soglia di rientro (isteresi min. 4°C).</div>
+            <div class="thermal-band-sub">Attiva il profilo preferito sotto la soglia di ingresso Carico (default Performance · Turbo 80% · 25W / 35W); rientra dalla Fascia 2 sotto la soglia di rientro (isteresi min. 4°C).</div>
             <label class="thermal-field">Profilo preferito
               <select id="thermal-profile-cool" onchange="markThermalDirty()">
-                <option value="eco">Eco / Powersave</option>
-                <option value="balance">Bilanciato (balance_power)</option>
-                <option value="performance">Performance</option>
+                <option value="eco">Eco · Turbo OFF · 10W / 15W (power)</option>
+                <option value="balance">Bilanciato · Turbo 70% · 15W / 25W (balance_power)</option>
+                <option value="performance">Performance · Turbo 80% · 25W / 35W</option>
               </select>
             </label>
           </div>
           <div class="thermal-band">
             <h4>Fascia 2 — Carico sostenuto</h4>
-            <div class="thermal-band-sub">Forza il profilo scelto (default Bilanciato) tra le soglie di Carico e Protezione; rientro in Fascia 1 sotto la soglia di rientro.</div>
+            <div class="thermal-band-sub">Forza il profilo scelto (default Bilanciato · Turbo 70% · 15W / 25W) tra le soglie di Carico e Protezione; rientro in Fascia 1 sotto la soglia di rientro.</div>
             <div class="thermal-fields">
               <label class="thermal-field">Ingresso °C <input type="number" id="thermal-warm-enter" min="20" max="110" step="0.5" oninput="markThermalDirty()"></label>
               <label class="thermal-field">Rientro °C <input type="number" id="thermal-warm-exit" min="20" max="110" step="0.5" oninput="markThermalDirty()"></label>
             </div>
             <label class="thermal-field">Profilo
               <select id="thermal-profile-warm" onchange="markThermalDirty()">
-                <option value="eco">Eco / Powersave</option>
-                <option value="balance">Bilanciato (balance_power)</option>
-                <option value="performance">Performance</option>
+                <option value="eco">Eco · Turbo OFF · 10W / 15W (power)</option>
+                <option value="balance">Bilanciato · Turbo 70% · 15W / 25W (balance_power)</option>
+                <option value="performance">Performance · Turbo 80% · 25W / 35W</option>
               </select>
             </label>
           </div>
           <div class="thermal-band">
             <h4>Fascia 3 — Protezione termica</h4>
-            <div class="thermal-band-sub">Attiva il profilo scelto (default Eco / Powersave, Turbo OFF) al raggiungimento della soglia di Protezione; rientro in Fascia 2 sotto la soglia di rientro.</div>
+            <div class="thermal-band-sub">Attiva il profilo scelto (default Eco · Turbo OFF · 10W / 15W) al raggiungimento della soglia di Protezione; rientro in Fascia 2 sotto la soglia di rientro.</div>
             <div class="thermal-fields">
               <label class="thermal-field">Ingresso °C <input type="number" id="thermal-hot-enter" min="20" max="110" step="0.5" oninput="markThermalDirty()"></label>
               <label class="thermal-field">Rientro °C <input type="number" id="thermal-hot-exit" min="20" max="110" step="0.5" oninput="markThermalDirty()"></label>
             </div>
             <label class="thermal-field">Profilo
               <select id="thermal-profile-hot" onchange="markThermalDirty()">
-                <option value="eco">Eco / Powersave</option>
-                <option value="balance">Bilanciato (balance_power)</option>
-                <option value="performance">Performance</option>
+                <option value="eco">Eco · Turbo OFF · 10W / 15W (power)</option>
+                <option value="balance">Bilanciato · Turbo 70% · 15W / 25W (balance_power)</option>
+                <option value="performance">Performance · Turbo 80% · 25W / 35W</option>
               </select>
             </label>
           </div>
@@ -736,6 +737,9 @@
       <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:16px;">
         <button class="btn btn-success" onclick="generateCron()">Genera Script per Cron</button>
       </div>
+      <p style="color:#94a3b8; font-size:0.82rem; margin:10px 0 0 0;">
+        Pianificazione consigliata con <a href="https://github.com/chicohaager/cron" target="_blank" rel="noopener" style="color:#7dd3fc;">Cron di chicohaager</a>.
+      </p>
 
       <div id="cron-container" style="display:none; margin-top:16px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -821,12 +825,12 @@
       <div class="grid-2">
         <div style="background:#0f172a; border:1px solid #334155; border-radius:10px; padding:18px;">
           <h4 style="margin:0 0 8px 0;">1. Module Manager (chicohaager)</h4>
-          <p style="color:#94a3b8; font-size:0.88rem;">Installa o aggiorna Module Manager, che permette di nascondere o ripristinare app integrate e gestire moduli sysext. Il progetto indica la versione attuale come verificata su ZimaOS 1.8.0 amd64.</p>
+          <p style="color:#94a3b8; font-size:0.88rem;">Installa o aggiorna Module Manager, che permette di nascondere o ripristinare app integrate e gestire moduli sysext. Il progetto indica la versione attuale come verificata su ZimaOS 1.8.0 amd64. <a href="https://github.com/chicohaager/zimaos-module-manager" target="_blank" rel="noopener" style="color:#7dd3fc;">Repository GitHub</a></p>
           <button class="btn btn-success" onclick="runSetup('install_modmanager')">Installa / Aggiorna Module Manager</button>
         </div>
         <div style="background:#0f172a; border:1px solid #334155; border-radius:10px; padding:18px;">
-          <h4 style="margin:0 0 8px 0;">2. ZVM-Extra (zima-vm-extras)</h4>
-          <p style="color:#94a3b8; font-size:0.88rem;">Compila e installa ZVM-Extra (VM Extras) come estensione sysext. La compilazione usa il sorgente corrente del repository e verifica il checksum dell'immagine prima di installarla.</p>
+          <h4 style="margin:0 0 8px 0;">2. ZVM-Extra (chicohaager)</h4>
+          <p style="color:#94a3b8; font-size:0.88rem;">Compila e installa ZVM-Extra (VM Extras) come estensione sysext. La compilazione usa il sorgente corrente del repository e verifica il checksum dell'immagine prima di installarla. <a href="https://github.com/chicohaager/ZVM-Extra" target="_blank" rel="noopener" style="color:#7dd3fc;">Repository GitHub</a></p>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button class="btn" onclick="runSetup('install_zvm_extra')">Compila e Installa</button>
             <button class="btn btn-outline" onclick="runSetup('status_zvm_extra')">Verifica Stato</button>
@@ -835,7 +839,10 @@
         </div>
         <div style="background:#0f172a; border:1px solid #334155; border-radius:10px; padding:18px;">
           <h4 style="margin:0 0 8px 0;">3. Ripristina Alias 'backup' e Cartelle</h4>
-          <p style="color:#94a3b8; font-size:0.88rem;">Ricrea il comando rapido <code>backup</code> in <code>/etc/profile.d/backup.sh</code> e verifica tutte le cartelle su <code>Usb_1Tb/Backup</code>.</p>
+          <p style="color:#94a3b8; font-size:0.88rem;">Ricrea il comando rapido <code>backup</code> in <code>/etc/profile.d/backup.sh</code> e verifica tutte le cartelle su <code id="setup-backup-path-label">/media/Backup</code>.</p>
+          <label for="setup-backup-path" style="display:block; color:#94a3b8; font-size:0.82rem; margin-bottom:4px;">Percorso di backup</label>
+          <input id="setup-backup-path" type="text" list="setup-backup-path-options" value="/media/Backup" oninput="updateSetupBackupPathLabel()" placeholder="/media/&lt;disco&gt;/Backup" style="width:100%; padding:9px 10px; border-radius:8px; border:1px solid #334155; background:#0b1220; color:#e2e8f0; margin-bottom:10px; font-family:inherit;">
+          <datalist id="setup-backup-path-options"></datalist>
           <button class="btn btn-warn" onclick="runSetup('restore_env')">Ripristina Ambiente</button>
         </div>
       </div>
@@ -1058,9 +1065,9 @@ function initHomeIcons() {
 }
 
 const PROFILE_META = {
-  eco: { cls: "badge-eco", text: "PROFILO ATTIVO: ECO / SILENZIOSO" },
-  balance: { cls: "badge-balance", text: "PROFILO ATTIVO: BALANCE 15W/25W" },
-  performance: { cls: "badge-perf", text: "PROFILO ATTIVO: PERFORMANCE" },
+  eco: { cls: "badge-eco", text: "PROFILO ATTIVO: ECO · TURBO OFF · 10W / 15W" },
+  balance: { cls: "badge-balance", text: "PROFILO ATTIVO: BALANCE · TURBO 70% · 15W / 25W" },
+  performance: { cls: "badge-perf", text: "PROFILO ATTIVO: PERFORMANCE · TURBO 80% · 25W / 35W" },
   custom: { cls: "badge-custom", text: "PROFILO: PERSONALIZZATO" }
 };
 const THERMAL_PROFILE_LABELS = { eco: "Eco", balance: "Bilanciato", performance: "Performance" };
@@ -1094,7 +1101,7 @@ function collectThermalPolicyForm(enabledOverride) {
       hot_exit: num("thermal-hot-exit")
     },
     profiles: {
-      cool: sel("thermal-profile-cool") || "balance",
+      cool: sel("thermal-profile-cool") || "performance",
       warm: sel("thermal-profile-warm") || "balance",
       hot: sel("thermal-profile-hot") || "eco"
     }
@@ -2602,18 +2609,63 @@ function setBrightness(percent) {
   }).catch(e => alert(e.message || e));
 }
 
+function updateSetupBackupPathLabel() {
+  const input = document.getElementById("setup-backup-path");
+  const label = document.getElementById("setup-backup-path-label");
+  if (!label) return;
+  const value = input && input.value.trim() ? input.value.trim() : "/media/Backup";
+  label.textContent = value;
+}
+
+function loadSetupBackupPath() {
+  api("/api/setup_info").then(data => {
+    const input = document.getElementById("setup-backup-path");
+    const list = document.getElementById("setup-backup-path-options");
+    if (!input) return;
+    const paths = Array.isArray(data.backup_paths) ? data.backup_paths.filter(Boolean) : [];
+    if (list) {
+      list.innerHTML = "";
+      paths.forEach(p => {
+        const option = document.createElement("option");
+        option.value = p;
+        list.appendChild(option);
+      });
+    }
+    if (data.default_backup_path) {
+      input.value = data.default_backup_path;
+    }
+    updateSetupBackupPathLabel();
+  }).catch(() => updateSetupBackupPathLabel());
+}
+
 function runSetup(action) {
   if (action === "uninstall_zvm_extra" && !confirm("Vuoi disinstallare ZVM-Extra?")) return;
   const box = document.getElementById("setup-out");
+  const payload = { action };
+  if (action === "restore_env") {
+    const input = document.getElementById("setup-backup-path");
+    const backupPath = input ? input.value.trim() : "";
+    if (!backupPath) {
+      box.innerText = "Indica un percorso di backup valido (es. /media/<disco>/Backup).";
+      return;
+    }
+    payload.backup_path = backupPath;
+  }
   box.innerText = action === "install_zvm_extra"
     ? "Compilazione e installazione sull'host ZimaOS in corso... (puo richiedere fino a 10 minuti)"
     : "Esecuzione automatica sull'host ZimaOS in corso... (attendi 15-60 secondi)";
   api("/api/setup_action", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action })
-  }).then(d => box.innerText = d.output)
-    .catch(e => box.innerText = "Errore: " + e);
+    body: JSON.stringify(payload)
+  }).then(d => {
+    if (d.backup_path) {
+      const input = document.getElementById("setup-backup-path");
+      if (input) input.value = d.backup_path;
+      updateSetupBackupPathLabel();
+    }
+    box.innerText = d.output;
+  }).catch(e => box.innerText = "Errore: " + e);
 }
 
 function initDuplicateStatus() {
@@ -2644,6 +2696,7 @@ window.onload = function() {
   updateCronFreq();
   pollPowerStatus();
   startHomeDockerPolling();
+  loadSetupBackupPath();
 };
 
 

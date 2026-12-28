@@ -1,4 +1,4 @@
-# Service Zima (v1.4.7)
+# Service Zima (v1.4.8)
 
 Pannello di controllo web per ZimaOS (compatibile anche con CasaOS e Docker standard) pensato per la gestione quotidiana del server di casa: telemetria CPU/RAM/GPU/dischi, profili CPU con controllo termico automatico e storico 24H, backup con rsync e cron, scansione notturna dei duplicati, gestione cestini nascosti, SMART, alimentazione, collegamenti Home e rilevamento automatico dei container Docker attivi.
 
@@ -11,7 +11,13 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
 <img width="1868" height="810" alt="06_" src="https://github.com/user-attachments/assets/083c6fd5-af76-444e-8184-e8547b1fcc0f" />
 <img width="1862" height="775" alt="07_" src="https://github.com/user-attachments/assets/d66b7f15-ab52-478a-b3f0-983731fbbc61" />
 
-## Novità della v1.4.7
+## Novità della v1.4.8
+
+- **Profili CPU calibrati e anti-flapping termico**: profili `performance` (Turbo 80% · 25W / 35W), `balance` (Turbo 70% · 15W / 25W) ed `eco` (Turbo OFF · 10W / 15W) con `max_perf_pct` e limiti RAPL, regolatore termico con soglie 78/65°C e 85/72°C e cooldown anti-flapping di 20 secondi sui riallineamenti nella stessa fascia.
+- **Percorso di backup configurabile nel Kit Post-Installazione**: la Card 3 del Tab 6 non usa più `Usb_1Tb/Backup` fisso; il campo *Percorso di backup* viene precompilato con il primo disco esterno rilevato in `/media` da `storage.py` (`<disco>/Backup`, fallback `/media/Backup`), aggiorna la descrizione ed è passato a `POST /api/setup_action` per creare le cartelle e scrivere alias/`BACKUP_DIR` in `/etc/profile.d/backup.sh` su qualsiasi server.
+- **Crediti e link diretti a chicohaager (Holger Kuehn)**: link esterni all'app Cron (`https://github.com/chicohaager/cron`) nel Tab 2, a ZimaOS Module Manager (`https://github.com/chicohaager/zimaos-module-manager`) e ZVM-Extra (`https://github.com/chicohaager/ZVM-Extra`) nel Tab 6, con crediti dedicati nella sezione *Licenza e crediti*.
+
+### Novità della v1.4.7
 
 - **RAM netta Docker senza Page Cache**: la memoria mostrata per ogni container e nella Home sottrae la page cache (cgroup v1 e v2), quindi il valore riflette la RAM realmente usata dal processo.
 - **SSH selettivo sui nodi Home**: ogni collegamento della Home puo' avere il pulsante SSH opzionale (`ssh_enabled`), con target personalizzabile; i nodi server storici restano compatibili.
@@ -52,7 +58,7 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
    Se `.env` non esiste il pannello funziona ma **senza autenticazione**: impostare `PANEL_PASS` prima di esporlo in rete.
 3. Apri ZimaOS -> **App / Docker** -> **Importa** -> **Docker Compose**, incolla il contenuto di `docker-compose.yml` (oppure carica il file) e conferma.
 4. Attendi il primo avvio: il container installa i pacchetti di sistema, verifica/installa Czkawka CLI 12.0.2 con checksum, crea automaticamente `stato/`, `stato/icons/`, `icone/` e `integrato_cache/` e avvia `app.py`.
-5. Apri `http://<IP-del-server>:8095/` (es. `http://192.168.1.132:8095/`), accedi con `PANEL_USER` / `PANEL_PASS` se hai creato `.env`, e verifica che la barra superiore mostri **v1.4.7**.
+5. Apri `http://<IP-del-server>:8095/` (es. `http://192.168.1.132:8095/`), accedi con `PANEL_USER` / `PANEL_PASS` se hai creato `.env`, e verifica che la barra superiore mostri **v1.4.8**.
 
 ### Metodo B - Clonazione o download da GitHub in `/DATA/AppData/service_zima`
 
@@ -119,6 +125,26 @@ All'avvio l'app crea automaticamente le cartelle necessarie e usa valori di defa
 
 Tutte le cartelle e i file locali sono esclusi dal repository tramite `.gitignore`.
 
+## Profili CPU e regolatore termico
+
+I tre profili hardware scrivono su sysfs (`intel_pstate`, `cpufreq` e RAPL). `max_perf_pct` viene scritto prima di `no_turbo`: nel profilo Eco riporta il limite al 100% prima di disattivare il Turbo, evitando che la frequenza base resti limitata dai profili precedenti.
+
+| Profilo | Turbo / `max_perf_pct` | EPP | RAPL PL1 / PL2 | Etichetta UI |
+|---|---|---|---|---|
+| `performance` | Turbo ON · `no_turbo=0` · `max_perf_pct=80` | `performance` | 25W / 35W (`25000000` / `35000000` µW) | Turbo 80% · 25W / 35W |
+| `balance` | Turbo ON · `no_turbo=0` · `max_perf_pct=70` | `balance_power` | 15W / 25W (`15000000` / `25000000` µW) | Turbo 70% · 15W / 25W |
+| `eco` | `max_perf_pct=100` poi Turbo OFF · `no_turbo=1` | `power` | 10W / 15W (`10000000` / `15000000` µW) | Turbo OFF · 10W / 15W |
+
+Soglie predefinite del regolatore termico automatico (`stato/thermal_policy.json`, valori usati finché il file non esiste):
+
+| Fascia | Ingresso | Rientro | Profilo predefinito |
+|---|---|---|---|
+| Fascia 1 - Fresco | sotto 78.0°C | - | `performance` |
+| Fascia 2 - Carico sostenuto | 78.0°C | 65.0°C | `balance` |
+| Fascia 3 - Protezione termica | 85.0°C | 72.0°C | `eco` |
+
+Il regolatore controlla la temperatura ogni 3 secondi. Un cambio di fascia applica il profilo immediatamente; se la fascia resta invariata ma il profilo hardware rilevato differisce da quello atteso (riallineamento esterno, ad esempio un daemon dell'host), l'applicazione avviene solo se sono trascorsi almeno 20.0 secondi dall'ultima scrittura hardware, evitando conflitti continui e righe duplicate in `stato/storico_profili_cpu.log`.
+
 ## Struttura della repository
 
 ```text
@@ -134,13 +160,14 @@ service_zima/
 ├── .gitignore                           # Esclude stato/, icone/, cache, .env, log, sqlite, smoke
 ├── README.md                            # Questo documento
 ├── NOTE_REVISIONE.md                    # Storico dettagliato delle revisioni
-└── test_service_zima_*.py               # Suite di test automatici (unittest, 48 test)
+└── test_service_zima_*.py               # Suite di test automatici (unittest, 58 test)
     ├── test_service_zima_cpu_percent.py          # Percentuale CPU Docker per container
     ├── test_service_zima_docker_groups.py        # Gruppi Home, override JSON, endpoint /api/home/docker/group
     ├── test_service_zima_docker_memory.py        # RAM netta Docker, SSH Home, endpoint HTTP
     ├── test_service_zima_dup_ui.py               # Pannello stato scansione File duplicati
     ├── test_service_zima_home_docker_autonomy.py # Telemetria Home autonoma da home_links.json
-    ├── test_service_zima_thermal_policy.py       # Regolatore termico, Profili 24H, endpoint HTTP
+    ├── test_service_zima_release_v148.py         # Link chicohaager, percorso backup configurabile, versione e documentazione v1.4.8
+    ├── test_service_zima_thermal_policy.py       # Profili CPU, regolatore termico, anti-flapping, Profili 24H, endpoint HTTP
     └── test_service_zima_trash_cleanup.py        # Cestini standard, dedup inode, svuotamento read-only
 ```
 
@@ -171,6 +198,8 @@ I test non richiedono Docker, ZimaOS o file di stato preesistenti: possono esser
 - `GET /api/trash/scan`, `POST /api/trash/empty` - scansione e svuotamento cestini standard
 - `GET /api/duplicates/status`, `POST /api/duplicates/start|cancel|action` - scansione duplicati e azioni
 - `GET /api/reports`, `GET /api/report_progress`, `GET /api/status` - report backup e stato del pannello
+- `GET /api/setup_info` - percorso di backup predefinito (primo disco esterno in `/media` + `/Backup`, fallback `/media/Backup`) e percorsi rilevati
+- `POST /api/setup_action` - azioni del Kit Post-Installazione (`backup_path` configurabile per `restore_env`)
 
 ## Sicurezza
 
@@ -178,4 +207,10 @@ Il container gira con `privileged: true` e monta `/var/run/docker.sock`, `/sys`,
 
 ## Licenza e crediti
 
-Progetto personale `malzanidiego-code/service_zima`. Czkawka CLI (qarmin/czkawka) e le icone Dashboard Icons (homarr-labs) sono scaricati dai rispettivi repository originali.
+Progetto personale `malzanidiego-code/service_zima`.
+
+- **Holger Kuehn (`chicohaager`) - progetti open source ZimaOS integrati o supportati:** si ringrazia Holger Kuehn per gli strumenti comunitari rilasciati sotto licenza MIT, richiamati come installer/task esterni senza redistribuzione del codice:
+  - [Cron](https://github.com/chicohaager/cron)
+  - [ZVM-Extra](https://github.com/chicohaager/ZVM-Extra)
+  - [ZimaOS Module Manager](https://github.com/chicohaager/zimaos-module-manager)
+- **Altre dipendenze scaricate al primo avvio:** [Czkawka CLI](https://github.com/qarmin/czkawka) (`qarmin/czkawka`) e [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (`homarr-labs/dashboard-icons`).

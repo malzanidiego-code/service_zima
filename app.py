@@ -8,6 +8,7 @@ import math
 import mimetypes
 import http.client
 import os
+import posixpath
 import shlex
 import sqlite3
 import shutil
@@ -65,7 +66,7 @@ def ensure_app_directories():
 ensure_app_directories()
 
 PORT = _env_int("PORT", 8095)
-APP_VERSION = "1.4.7"
+APP_VERSION = "1.4.8"
 MAX_POST_BYTES = 5 * 1024 * 1024
 PANEL_USER = os.environ.get("PANEL_USER", "admin")
 PANEL_PASS = os.environ.get("PANEL_PASS", "")
@@ -162,9 +163,30 @@ def _status_has_error():
 
 
 CPU_PROFILES = {
-    "eco": {"no_turbo": "1", "epp": "power", "pl1": "10000000", "pl2": "15000000", "label": "10W / 15W (Eco)"},
-    "balance": {"no_turbo": "0", "epp": "balance_power", "pl1": "15000000", "pl2": "25000000", "label": "15W / 25W (Balance)"},
-    "performance": {"no_turbo": "0", "epp": "performance", "pl1": "28000000", "pl2": "35000000", "label": "28W / 35W (Performance)"},
+    "eco": {
+        "max_perf_pct": "100",
+        "no_turbo": "1",
+        "epp": "power",
+        "pl1": "10000000",
+        "pl2": "15000000",
+        "label": "Turbo OFF · 10W / 15W",
+    },
+    "balance": {
+        "max_perf_pct": "70",
+        "no_turbo": "0",
+        "epp": "balance_power",
+        "pl1": "15000000",
+        "pl2": "25000000",
+        "label": "Turbo 70% · 15W / 25W",
+    },
+    "performance": {
+        "max_perf_pct": "80",
+        "no_turbo": "0",
+        "epp": "performance",
+        "pl1": "25000000",
+        "pl2": "35000000",
+        "label": "Turbo 80% · 25W / 35W",
+    },
 }
 
 power_lock = threading.Lock()
@@ -784,6 +806,54 @@ def run_on_host(cmd_str, timeout=300):
     full_cmd = ["nsenter", "-t", "1", "-m", "-u", "-n", "-i", "bash", "-c", cmd_str]
     res = subprocess.run(full_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
     return res.returncode, res.stdout
+
+
+DEFAULT_SETUP_BACKUP_PATH = "/media/Backup"
+SETUP_BACKUP_SUBDIRS = ("Report", "Immich_Library", "Immich_DB", "Navidrome", "Config_YAML_Apps")
+
+
+def get_default_backup_path():
+    """Percorso di backup precompilato: primo disco esterno in /media, fallback /media/Backup."""
+    try:
+        for volume in storage.discover_volumes():
+            path = str(volume.get("path") or "").rstrip("/")
+            if (volume.get("category") == "external"
+                    and path.startswith("/media/")
+                    and "/" not in path[len("/media/"):]):
+                return f"{path}/Backup"
+    except Exception:
+        pass
+    return DEFAULT_SETUP_BACKUP_PATH
+
+
+def normalize_setup_backup_path(raw):
+    """Valida il percorso di backup configurato dal Kit Post-Installazione."""
+    text = str(raw or "").strip()
+    if not text or any(ch in text for ch in ("\x00", "\n", "\r")):
+        return get_default_backup_path()
+    if not text.startswith("/"):
+        text = "/" + text
+    if ".." in text.split("/"):
+        return get_default_backup_path()
+    norm = posixpath.normpath(text)
+    if norm in ("/", "/media", "/DATA") or not (norm.startswith("/media/") or norm.startswith("/DATA/")):
+        return get_default_backup_path()
+    return norm
+
+
+def build_restore_env_command(backup_path=None):
+    """Genera il comando bash per alias, variabile BACKUP_DIR e cartelle nel percorso scelto."""
+    path = normalize_setup_backup_path(backup_path)
+    dirs = " ".join(shlex.quote(posixpath.join(path, name)) for name in SETUP_BACKUP_SUBDIRS)
+    profile_content = (
+        "alias backup='sudo bash /DATA/AppData/backup_interattivo.sh'\n"
+        f"export BACKUP_DIR={shlex.quote(path)}\n"
+    )
+    return (
+        f"mkdir -p {dirs} && "
+        f"printf '%s' {shlex.quote(profile_content)} > /etc/profile.d/backup.sh && "
+        f"echo {shlex.quote('Alias e cartelle di Backup/Report ripristinati in ' + path)}"
+    )
 
 
 def read_file_safe(path, default=""):
@@ -1851,6 +1921,12 @@ def set_cpu_profile(profile):
 
     logs = []
     try:
+        # max_perf_pct va scritto prima di no_turbo: in eco riporta il limite al 100%
+        # prima di disattivare il Turbo, evitando che la frequenza base resti limitata.
+        max_perf_path = "/sys/devices/system/cpu/intel_pstate/max_perf_pct"
+        if write_file_safe(max_perf_path, cfg["max_perf_pct"]):
+            logs.append(f"Frequenza massima Turbo {cfg['max_perf_pct']}% (max_perf_pct): OK")
+
         if write_file_safe("/sys/devices/system/cpu/intel_pstate/no_turbo", cfg["no_turbo"]):
             state_lbl = "OFF" if cfg["no_turbo"] == "1" else "ON"
             logs.append(f"Turbo Boost {state_lbl} (no_turbo={cfg['no_turbo']}): OK")
@@ -1900,6 +1976,7 @@ _THERMAL_HISTORY_PROFILE_MAP = {
 _THERMAL_HISTORY_LOCK = threading.Lock()
 THERMAL_CPU_SENSOR_KEY = "coretemp_package_id_0"
 THERMAL_POLL_INTERVAL = 3.0
+THERMAL_REALIGN_COOLDOWN = 20.0
 THERMAL_MIN_HYSTERESIS = 4.0
 THERMAL_THRESHOLD_MIN = 20.0
 THERMAL_THRESHOLD_MAX = 110.0
@@ -1909,18 +1986,27 @@ THERMAL_DISK_LABEL_HINTS = ("composite", "nvme", "ssd", "hdd", "disk")
 THERMAL_BAND_KEYS = {1: "cool", 2: "warm", 3: "hot"}
 THERMAL_BAND_LABELS = {1: "Fresco", 2: "Carico sostenuto", 3: "Protezione termica"}
 THERMAL_PROFILE_LABELS = {"eco": "Eco", "balance": "Bilanciato", "performance": "Performance"}
+DEFAULT_THERMAL_POLICY = {
+    "cool_profile": "performance",
+    "warm_enter_c": 78.0,
+    "warm_exit_c": 65.0,
+    "warm_profile": "balance",
+    "hot_enter_c": 85.0,
+    "hot_exit_c": 72.0,
+    "hot_profile": "eco",
+}
 THERMAL_DEFAULT_POLICY = {
     "enabled": False,
     "thresholds": {
-        "warm_enter": 58.0,
-        "warm_exit": 54.0,
-        "hot_enter": 70.0,
-        "hot_exit": 64.0,
+        "warm_enter": DEFAULT_THERMAL_POLICY["warm_enter_c"],
+        "warm_exit": DEFAULT_THERMAL_POLICY["warm_exit_c"],
+        "hot_enter": DEFAULT_THERMAL_POLICY["hot_enter_c"],
+        "hot_exit": DEFAULT_THERMAL_POLICY["hot_exit_c"],
     },
     "profiles": {
-        "cool": "balance",
-        "warm": "balance",
-        "hot": "eco",
+        "cool": DEFAULT_THERMAL_POLICY["cool_profile"],
+        "warm": DEFAULT_THERMAL_POLICY["warm_profile"],
+        "hot": DEFAULT_THERMAL_POLICY["hot_profile"],
     },
 }
 _THERMAL_LAST_CHANGE_KEYS = (
@@ -1933,6 +2019,7 @@ _thermal_runtime = {
     "band": 0,
     "last_temp": None,
     "last_eval_ts": None,
+    "last_apply_ts": None,
     "last_action": "",
     "last_error": "",
 }
@@ -2600,8 +2687,32 @@ def _thermal_apply_locked(cfg, temp, now):
     profile_label = THERMAL_PROFILE_LABELS.get(profile, profile)
     previous_band = current_band if current_band else None
     previous_profile = _get_active_cpu_profile()
+    band_changed = previous_band != target_band
+    profile_changed = previous_profile != profile
 
-    if previous_profile != profile:
+    if profile_changed:
+        # Anti-flapping: nella stessa fascia il riallineamento esterno viene
+        # applicato al massimo ogni THERMAL_REALIGN_COOLDOWN secondi; un cambio
+        # di fascia applica sempre subito.
+        if not band_changed:
+            last_apply = runtime.get("last_apply_ts")
+            if last_apply is not None:
+                try:
+                    elapsed = float(now) - float(last_apply)
+                except (TypeError, ValueError):
+                    elapsed = THERMAL_REALIGN_COOLDOWN
+                if elapsed < THERMAL_REALIGN_COOLDOWN:
+                    runtime["band"] = target_band
+                    runtime["last_error"] = ""
+                    return {
+                        "ok": True,
+                        "band": target_band,
+                        "profile": profile,
+                        "profile_label": profile_label,
+                        "changed": False,
+                        "temp": round(float(temp), 1),
+                        "cooldown_skipped": True,
+                    }
         result = set_cpu_profile(profile)
         if not isinstance(result, dict) or not result.get("ok"):
             error = result.get("output") if isinstance(result, dict) else ""
@@ -2613,11 +2724,10 @@ def _thermal_apply_locked(cfg, temp, now):
                 "profile": previous_profile,
                 "temp": round(float(temp), 1),
             }
+        runtime["last_apply_ts"] = float(now)
 
     runtime["band"] = target_band
     runtime["last_error"] = ""
-    band_changed = previous_band != target_band
-    profile_changed = previous_profile != profile
     if band_changed or profile_changed:
         if profile_changed:
             _append_thermal_history_event(now, previous_profile, profile, temp)
@@ -3975,6 +4085,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 power_running = power_state["running"]
             rc, vms = list_active_vms()
             self.send_json({"ok": rc == 0, "error": "Impossibile controllare le VM tramite virsh." if rc != 0 else "", "vms": vms, "backup_running": backup_running, "duplicates_running": duplicate_running, "power_running": power_running})
+        elif parsed.path == "/api/setup_info":
+            backup_paths = []
+            try:
+                for volume in storage.discover_volumes():
+                    path = str(volume.get("path") or "").rstrip("/")
+                    if (volume.get("category") == "external"
+                            and path.startswith("/media/")
+                            and "/" not in path[len("/media/"):]):
+                        backup_paths.append(f"{path}/Backup")
+            except Exception:
+                backup_paths = []
+            default_backup_path = backup_paths[0] if backup_paths else DEFAULT_SETUP_BACKUP_PATH
+            self.send_json({
+                "ok": True,
+                "default_backup_path": default_backup_path,
+                "backup_paths": backup_paths,
+            })
         elif parsed.path == "/api/disks":
             local_disks = []
             cloud_disks = []
@@ -4302,9 +4429,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "",
                 ),
                 "restore_env": (
-                    'echo "alias backup=\'sudo bash /DATA/AppData/backup_interattivo.sh\'" > /etc/profile.d/backup.sh && '
-                    "mkdir -p /DATA/Backup/{Report,Immich_Library,Immich_DB,Navidrome,Config_YAML_Apps} && "
-                    'echo "Alias e cartelle di Backup/Report ripristinati!"',
+                    build_restore_env_command(data.get("backup_path")),
                     30,
                     "",
                 ),
@@ -4313,12 +4438,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send_json({"output": "Azione non riconosciuta."})
                 return
             cmd, timeout, suffix = commands[act]
+            payload = {}
+            if act == "restore_env":
+                payload["backup_path"] = normalize_setup_backup_path(data.get("backup_path"))
             try:
                 rc, out = run_on_host(cmd, timeout=timeout)
                 header = f"Codice uscita: {rc}\n" if suffix else ""
-                self.send_json({"output": f"{header}{out}{suffix}"})
+                payload["output"] = f"{header}{out}{suffix}"
+                self.send_json(payload)
             except Exception as e:
-                self.send_json({"output": f"Errore host: {e}"})
+                payload["output"] = f"Errore host: {e}"
+                self.send_json(payload)
 
 
 class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):

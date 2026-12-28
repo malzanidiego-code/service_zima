@@ -18,6 +18,7 @@ app = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(app)
 REAL_COLLECT_THERMAL_SNAPSHOT = app.collect_thermal_snapshot
 REAL_COLLECT_THERMAL_ZONES = app.collect_thermal_zones
+REAL_SET_CPU_PROFILE = app.set_cpu_profile
 TEMPLATE_PATH = os.path.join(APP_DIR, "templates", "index.html")
 
 
@@ -67,6 +68,7 @@ class ThermalPolicyTests(unittest.TestCase):
                 "band": 0,
                 "last_temp": None,
                 "last_eval_ts": None,
+                "last_apply_ts": None,
                 "last_action": "",
                 "last_error": "",
             })
@@ -196,12 +198,12 @@ class ThermalPolicyTests(unittest.TestCase):
 
             result = app.save_thermal_policy({"enabled": True})
             self.assertTrue(result["ok"], result)
-            # 62 C -> Fascia 2; profilo gia' bilanciato, nessuna scrittura sysfs.
-            self.assertEqual(app._thermal_runtime["band"], 2)
+            # 62 C -> Fascia 1 (sotto la soglia Carico di 78 C): profilo predefinito Performance.
+            self.assertEqual(app._thermal_runtime["band"], 1)
             self.assertEqual(result["thermal"]["sensor"], "k10temp_tctl")
             self.assertEqual(result["thermal"]["sensor_source"], "fallback_hwmon")
-            self.assertIn("AUTO TERMICO: ATTIVO (62.0°C -> Bilanciato)", result["thermal"]["auto_text"])
-            self.assertEqual(self.active["calls"], [])
+            self.assertIn("AUTO TERMICO: ATTIVO (62.0°C -> Performance)", result["thermal"]["auto_text"])
+            self.assertEqual(self.active["calls"], ["performance"])
 
     def test_fallback_thermal_zone_acpitz_x86_priority_and_nvme_excluded(self):
         base = os.path.join(self.tmp.name, "tz")
@@ -249,9 +251,9 @@ class ThermalPolicyTests(unittest.TestCase):
             self.assertEqual(result["thermal"]["sensor_source"], "fallback_thermal_zone")
             self.assertEqual(result["thermal"]["temp"], 47.5)
             self.assertTrue(result["thermal"]["sensor_available"])
-            self.assertIn("AUTO TERMICO: ATTIVO (47.5°C -> Bilanciato)", result["thermal"]["auto_text"])
+            self.assertIn("AUTO TERMICO: ATTIVO (47.5°C -> Performance)", result["thermal"]["auto_text"])
             self.assertEqual(app._thermal_runtime["band"], 1)
-            self.assertEqual(self.active["profile"], "balance")
+            self.assertEqual(self.active["profile"], "performance")
             self.assertEqual(app.get_cpu_status()["temp"], "47.5 C")
 
     def test_fallback_average_hwmon_cpu_sensors(self):
@@ -357,6 +359,170 @@ class ThermalPolicyTests(unittest.TestCase):
         # Configurazione precedente rimasta invariata.
         self.assertEqual(self._read_policy_file()["thresholds"]["warm_enter"], 60.0)
 
+    def test_cpu_profiles_match_spec_and_set_cpu_profile_writes_sysfs(self):
+        expected = {
+            "performance": {
+                "max_perf_pct": "80",
+                "no_turbo": "0",
+                "epp": "performance",
+                "pl1": "25000000",
+                "pl2": "35000000",
+                "label": "Turbo 80% · 25W / 35W",
+            },
+            "balance": {
+                "max_perf_pct": "70",
+                "no_turbo": "0",
+                "epp": "balance_power",
+                "pl1": "15000000",
+                "pl2": "25000000",
+                "label": "Turbo 70% · 15W / 25W",
+            },
+            "eco": {
+                "max_perf_pct": "100",
+                "no_turbo": "1",
+                "epp": "power",
+                "pl1": "10000000",
+                "pl2": "15000000",
+                "label": "Turbo OFF · 10W / 15W",
+            },
+        }
+        self.assertEqual(set(app.CPU_PROFILES), set(expected))
+        for name, cfg in expected.items():
+            for key, value in cfg.items():
+                self.assertEqual(app.CPU_PROFILES[name][key], value, f"{name}.{key}")
+
+        epp_path = "/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference"
+        max_perf_path = "/sys/devices/system/cpu/intel_pstate/max_perf_pct"
+        no_turbo_path = "/sys/devices/system/cpu/intel_pstate/no_turbo"
+        pl1_path = "/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw"
+        pl2_path = "/sys/class/powercap/intel-rapl:0/constraint_1_power_limit_uw"
+
+        for name, cfg in expected.items():
+            writes = []
+
+            def fake_write(path, content):
+                writes.append((path, content))
+                return True
+
+            with mock.patch.object(app, "set_cpu_profile", REAL_SET_CPU_PROFILE), \
+                 mock.patch.object(app, "write_file_safe", side_effect=fake_write), \
+                 mock.patch.object(
+                     app.glob,
+                     "glob",
+                     side_effect=lambda pattern: [epp_path] if "energy_performance_preference" in pattern else [],
+                 ):
+                result = app.set_cpu_profile(name)
+
+            self.assertTrue(result["ok"], result)
+            self.assertIn((max_perf_path, cfg["max_perf_pct"]), writes)
+            self.assertIn((no_turbo_path, cfg["no_turbo"]), writes)
+            self.assertIn((epp_path, cfg["epp"]), writes)
+            self.assertIn((pl1_path, cfg["pl1"]), writes)
+            self.assertIn((pl2_path, cfg["pl2"]), writes)
+            paths = [path for path, _content in writes]
+            # max_perf_pct scritto prima di no_turbo: in eco riporta il limite al 100%
+            # prima di disattivare il Turbo.
+            self.assertLess(paths.index(max_perf_path), paths.index(no_turbo_path))
+            self.assertIn(cfg["label"], result["output"])
+
+    def test_default_thermal_policy_values(self):
+        self.assertEqual(app.DEFAULT_THERMAL_POLICY, {
+            "cool_profile": "performance",
+            "warm_enter_c": 78.0,
+            "warm_exit_c": 65.0,
+            "warm_profile": "balance",
+            "hot_enter_c": 85.0,
+            "hot_exit_c": 72.0,
+            "hot_profile": "eco",
+        })
+        self.assertEqual(app.THERMAL_DEFAULT_POLICY["thresholds"], {
+            "warm_enter": 78.0,
+            "warm_exit": 65.0,
+            "hot_enter": 85.0,
+            "hot_exit": 72.0,
+        })
+        self.assertEqual(app.THERMAL_DEFAULT_POLICY["profiles"], {
+            "cool": "performance",
+            "warm": "balance",
+            "hot": "eco",
+        })
+        default = app._thermal_default_config()
+        self.assertEqual(default["thresholds"], app.THERMAL_DEFAULT_POLICY["thresholds"])
+        self.assertEqual(default["profiles"], app.THERMAL_DEFAULT_POLICY["profiles"])
+
+        # Senza file policy: 50 C -> Fascia 1 Performance; 78 C -> Fascia 2 Bilanciato; 85 C -> Fascia 3 Eco.
+        self.active["profile"] = "eco"
+        self.temp_state["package"] = 50.0
+        res1 = app.save_thermal_policy({"enabled": True})
+        self.assertTrue(res1["ok"], res1)
+        self.assertEqual(res1["thermal"]["thresholds"], app.THERMAL_DEFAULT_POLICY["thresholds"])
+        self.assertEqual(res1["thermal"]["profiles"], app.THERMAL_DEFAULT_POLICY["profiles"])
+        self.assertEqual(app._thermal_runtime["band"], 1)
+        self.assertEqual(self.active["profile"], "performance")
+
+        self.temp_state["package"] = 78.0
+        self.assertEqual(app.thermal_controller_tick()["profile"], "balance")
+        self.assertEqual(app._thermal_runtime["band"], 2)
+
+        self.temp_state["package"] = 85.0
+        self.assertEqual(app.thermal_controller_tick()["profile"], "eco")
+        self.assertEqual(app._thermal_runtime["band"], 3)
+
+    def test_realignment_cooldown_same_band_and_immediate_band_change(self):
+        # Avvio: hardware esterno su eco, 40 C -> Fascia 1 -> Performance applicato subito.
+        self.active["profile"] = "eco"
+        self.temp_state["package"] = 40.0
+        first = app.save_thermal_policy({"enabled": True})
+        self.assertTrue(first["ok"], first)
+        self.assertEqual(app._thermal_runtime["band"], 1)
+        self.assertEqual(self.active["calls"], ["performance"])
+        t0 = app._thermal_runtime["last_apply_ts"]
+        self.assertIsNotNone(t0)
+        self.assertEqual(len(app.parse_thermal_history(self.history_path)), 1)
+        last_change_before = self._read_policy_file()["last_change"]
+
+        with app.thermal_policy_lock:
+            cfg = app._load_thermal_policy_locked()
+
+        # Drift esterno nella stessa fascia: entro 20 s non viene riapplicato.
+        self.active["profile"] = "eco"
+        skipped = app._thermal_apply_locked(cfg, 40.0, t0 + 5.0)
+        self.assertTrue(skipped["ok"])
+        self.assertFalse(skipped["changed"])
+        self.assertTrue(skipped.get("cooldown_skipped"))
+        self.assertEqual(self.active["calls"], ["performance"])
+        self.assertEqual(app._thermal_runtime["last_apply_ts"], t0)
+        self.assertEqual(len(app.parse_thermal_history(self.history_path)), 1)
+        self.assertEqual(self._read_policy_file()["last_change"], last_change_before)
+
+        skipped2 = app._thermal_apply_locked(cfg, 40.0, t0 + 19.9)
+        self.assertTrue(skipped2.get("cooldown_skipped"))
+        self.assertEqual(self.active["calls"], ["performance"])
+
+        # A 20.0 s esatti dall'ultima applicazione il riallineamento viene eseguito.
+        applied = app._thermal_apply_locked(cfg, 40.0, t0 + 20.0)
+        self.assertTrue(applied["ok"])
+        self.assertTrue(applied["changed"])
+        self.assertNotIn("cooldown_skipped", applied)
+        self.assertEqual(self.active["calls"], ["performance", "performance"])
+        self.assertEqual(app._thermal_runtime["last_apply_ts"], t0 + 20.0)
+        self.assertEqual(len(app.parse_thermal_history(self.history_path)), 2)
+
+        # Il cooldown riparte dall'ultima applicazione.
+        self.active["profile"] = "eco"
+        skipped3 = app._thermal_apply_locked(cfg, 40.0, t0 + 30.0)
+        self.assertTrue(skipped3.get("cooldown_skipped"))
+        self.assertEqual(self.active["calls"], ["performance", "performance"])
+
+        # Cambio di fascia (40 -> 80 C): applicazione immediata anche dentro il cooldown.
+        band_change = app._thermal_apply_locked(cfg, 80.0, t0 + 32.0)
+        self.assertTrue(band_change["ok"])
+        self.assertTrue(band_change["changed"])
+        self.assertEqual(band_change["band"], 2)
+        self.assertEqual(band_change["profile"], "balance")
+        self.assertEqual(self.active["calls"], ["performance", "performance", "balance"])
+        self.assertEqual(app._thermal_runtime["last_apply_ts"], t0 + 32.0)
+
     def test_sensor_missing_does_not_use_nvme(self):
         self.temp_state["package"] = None
         self.temp_state["nvme"] = 75.0
@@ -373,10 +539,10 @@ class ThermalPolicyTests(unittest.TestCase):
 
     def test_manual_choice_pauses_auto(self):
         self.active["profile"] = "eco"
-        self.temp_state["package"] = 65.0
+        self.temp_state["package"] = 80.0
         result = app.save_thermal_policy({"enabled": True})
         self.assertTrue(result["ok"], result)
-        # A 65°C -> Fascia 2 -> Bilanciato.
+        # A 80°C -> Fascia 2 (78-85) -> Bilanciato.
         self.assertEqual(app._thermal_runtime["band"], 2)
         self.assertEqual(self.active["profile"], "balance")
         self.assertTrue(self._read_policy_file()["enabled"])
@@ -397,13 +563,13 @@ class ThermalPolicyTests(unittest.TestCase):
         self.assertFalse(status["enabled"])
         self.assertEqual(status["auto_text"], "AUTO TERMICO: MANUALE")
 
-        # Riattivando AUTO con 45°C torna il profilo preferito Bilanciato.
+        # Riattivando AUTO con 45°C torna il profilo preferito Performance.
         self.temp_state["package"] = 45.0
         resumed = app.save_thermal_policy({"enabled": True})
         self.assertTrue(resumed["ok"], resumed)
-        self.assertEqual(self.active["profile"], "balance")
+        self.assertEqual(self.active["profile"], "performance")
         self.assertEqual(app._thermal_runtime["band"], 1)
-        self.assertIn("AUTO TERMICO: ATTIVO (45.0°C -> Bilanciato)", resumed["thermal"]["auto_text"])
+        self.assertIn("AUTO TERMICO: ATTIVO (45.0°C -> Performance)", resumed["thermal"]["auto_text"])
 
     def test_parse_thermal_history_log_and_append(self):
         with open(self.history_path, "w", encoding="utf-8") as handle:
@@ -479,7 +645,7 @@ class ThermalPolicyTests(unittest.TestCase):
 
     def test_internal_thermal_change_logged_and_endpoint_24h(self):
         self.active["profile"] = "balance"
-        self.temp_state["package"] = 72.0
+        self.temp_state["package"] = 86.0
         result = app.save_thermal_policy({"enabled": True})
         self.assertTrue(result["ok"], result)
         self.assertEqual(self.active["profile"], "eco")
@@ -487,7 +653,7 @@ class ThermalPolicyTests(unittest.TestCase):
         self.assertEqual(len(events), 1)
         self.assertEqual(events[0]["to_category"], "eco")
         self.assertEqual(events[0]["from_category"], "balanced")
-        self.assertEqual(events[0]["temp"], 72.0)
+        self.assertEqual(events[0]["temp"], 86.0)
 
         server = app.ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
         port = server.server_address[1]
@@ -511,7 +677,7 @@ class ThermalPolicyTests(unittest.TestCase):
             server.server_close()
 
     def test_version_and_widget_24h_markers(self):
-        self.assertEqual(app.APP_VERSION, "1.4.7")
+        self.assertEqual(app.APP_VERSION, "1.4.8")
         with open(TEMPLATE_PATH, "r", encoding="utf-8") as handle:
             html = handle.read()
         for marker in (
@@ -539,6 +705,9 @@ class ThermalPolicyTests(unittest.TestCase):
             "setInterval(loadThermalHistory, 3000)",
             'Ultimo cambio automatico: ${lc.at_label}',
             '.filter(Boolean).join(" • ")',
+            "Turbo 80% · 25W / 35W",
+            "Turbo 70% · 15W / 25W",
+            "Turbo OFF · 10W / 15W",
         ):
             self.assertIn(marker, html)
         for removed in (
