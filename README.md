@@ -62,12 +62,22 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
 
 ### Metodo B - Clonazione o download da GitHub in `/DATA/AppData/service_zima`
 
-```bash
-sudo mkdir -p /DATA/AppData/service_zima
-cd /DATA/AppData/service_zima
-sudo git clone https://github.com/malzanidiego-code/service_zima.git .
-# In alternativa: scarica lo ZIP da GitHub e estrailo qui.
-```
+Esegui i tre comandi in sequenza nello stesso terminale:
+
+1. Crea la cartella:
+   ```bash
+   sudo mkdir -p /DATA/AppData/service_zima
+   ```
+2. Entra nella cartella:
+   ```bash
+   cd /DATA/AppData/service_zima
+   ```
+3. Clona la repository:
+   ```bash
+   sudo git clone https://github.com/malzanidiego-code/service_zima.git .
+   ```
+
+In alternativa al punto 3, scarica lo ZIP da GitHub ed estrailo in `/DATA/AppData/service_zima`.
 
 La cartella `/DATA/AppData/service_zima` deve contenere direttamente `app.py` e la sottocartella **`templates/index.html`** (non spostare o rinominare `templates/`: l'app carica la UI da `templates/index.html` all'avvio).
 
