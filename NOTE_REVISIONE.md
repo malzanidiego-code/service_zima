@@ -751,8 +751,17 @@ Altri appunti:
 - **README.md:** conteggio test aggiornato a 66, elenco test con il nuovo file, sezione Sicurezza aggiornata con le protezioni introdotte.
 - Richiede `docker restart service_zima` (e, per le modifiche a `docker-compose.yml`, `docker compose up -d`) per caricare `app.py`, `storage.py` e il compose aggiornati.
 
+### Versione v1.4.9 - Hardening sicurezza, avvio ottimizzato e documentazione ZimaOS (2026-12-28)
+- Backup pre-modifica: `X:\AppData\service_zima_archivio\backup\pre_release_v149_20261228\` (`app.py`, `README.md`, `NOTE_REVISIONE.md`, `test_service_zima_release_v148.py`, `test_service_zima_thermal_policy.py`).
+- `app.py`: `APP_VERSION = "1.4.9"`; il badge `v__APP_VERSION__` mostra `v1.4.9`.
+- Include la revisione tecnica generale descritta sopra: escaping sicuro del JSON nella pagina (`_json_for_html_script`), sanitizzazione dei nomi cartella in `build_cron_command`, controllo CSRF same-origin esatto, `Handler.timeout = 30`, header `nosniff`/`no-store`, validazione `/api/mkdir`, limite icone 2 MB, `run_on_host` con codici 127/124, lock su cache Docker/WUD e stato CPU/I/O, `/proc/self/mountinfo` letto una volta in `storage.is_safe_path`, avvio container con `apt-get`/`pip` condizionali.
+- **README.md:** titolo `Service Zima (v1.4.9)`, nuova sezione `## Novità della v1.4.9`, v1.4.8 spostata in `### Novità della v1.4.8`, badge/verifica `v1.4.9`, conteggio `69 test`, elenco test aggiornato; nuova sezione `Cambio o aggiornamento del compose su ZimaOS (reimport da UI)` con verifica del progetto attivo, backup compose/dati, stop compose repo, rimozione tile e import dalla UI, note sul compose riscritto da ZimaOS.
+- **Procedura operativa locale:** dettagli su backup, reimport e rollback del compose ZimaOS anche in `Z:\Dati\Documents\Progetto predefinito\AGENTS.md` (file locale al workspace, non versionato nel repo).
+- **Test:** aggiornati `test_service_zima_release_v148.py` (feature e documentazione storica v1.4.8, placeholder versione) e `test_service_zima_thermal_policy.py` (versione `1.4.9`); nuovo `test_service_zima_release_v149.py` (3 test: versione, README/NOTE v1.4.9, procedura ZimaOS). Suite completa: **69 test, OK** (`python -B -m unittest discover -s . -p "test_service_zima_*.py"`).
+- Pubblicazione GitHub da terminale host ZimaOS; richiede `sudo docker restart service_zima` (o riavvio dalla UI) per caricare `APP_VERSION` e mostrare `v1.4.9` nella barra superiore.
+
 ## Prossimi sviluppi (TODO)
-- Nessuno al momento. (Rilascio v1.4.8 completato il 2026-12-28: profili CPU calibrati/anti-flapping 20s, crediti e link a chicohaager, percorso backup configurabile nel Kit Post-Installazione. Lo stato live `stato/thermal_policy.json` conserva ancora le soglie precedenti finche' non viene rimosso/risalvato dalla UI.)
+- Nessuno al momento. (Rilascio v1.4.9 completato il 2026-12-28: hardening sicurezza, lock/affidabilita', avvio container ottimizzato e procedura ZimaOS documentata. Lo stato live `stato/thermal_policy.json` conserva ancora le soglie precedenti finche' non viene rimosso/risalvato dalla UI.)
 
 ## Licenza e crediti
 

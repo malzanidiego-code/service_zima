@@ -1,4 +1,4 @@
-# Service Zima (v1.4.8)
+# Service Zima (v1.4.9)
 
 Pannello di controllo web per ZimaOS (compatibile anche con CasaOS e Docker standard) pensato per la gestione quotidiana del server di casa: telemetria CPU/RAM/GPU/dischi, profili CPU con controllo termico automatico e storico 24H, backup con rsync e cron, scansione notturna dei duplicati, gestione cestini nascosti, SMART, alimentazione, collegamenti Home e rilevamento automatico dei container Docker attivi.
 
@@ -11,7 +11,15 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
 <img width="1868" height="810" alt="06_" src="https://github.com/user-attachments/assets/083c6fd5-af76-444e-8184-e8547b1fcc0f" />
 <img width="1862" height="775" alt="07_" src="https://github.com/user-attachments/assets/d66b7f15-ab52-478a-b3f0-983731fbbc61" />
 
-## Novità della v1.4.8
+## Novità della v1.4.9
+
+- **Hardening sicurezza**: escaping sicuro del JSON incorporato nella pagina (`<`, `>`, `&`, U+2028/U+2029), sanitizzazione dei nomi cartella nei comandi Cron, controllo CSRF con confronto esatto di `Origin` e `Host`, timeout di 30 secondi per connessione, header `X-Content-Type-Options: nosniff` e `Cache-Control: no-store`, validazione di `/api/mkdir`, limite di 2 MB nel download delle icone e avviso nei log se `PANEL_PASS` non è impostata.
+- **Affidabilità e concorrenza**: `run_on_host()` restituisce errori controllati se `nsenter` manca o va in timeout; cache Docker/WUD e stato globale di CPU/I/O protetti da lock; `storage.is_safe_path()` legge `/proc/self/mountinfo` una sola volta per chiamata.
+- **Avvio container più rapido**: `apt-get update/install` eseguito solo se manca uno dei comandi richiesti e `pip install -r requirements.txt` solo se il file contiene dipendenze attive.
+- **ZimaOS**: documentata la procedura corretta di backup e reimport del compose dalla UI, con verifica del progetto che gestisce il container.
+- **Test**: nuova suite di hardening (`test_service_zima_review_20261228.py`, 8 test) e test di release v1.4.9; suite completa 69 test.
+
+### Novità della v1.4.8
 
 - **Profili CPU calibrati e anti-flapping termico**: profili `performance` (Turbo 80% · 25W / 35W), `balance` (Turbo 70% · 15W / 25W) ed `eco` (Turbo OFF · 10W / 15W) con `max_perf_pct` e limiti RAPL, regolatore termico con soglie 78/65°C e 85/72°C e cooldown anti-flapping di 20 secondi sui riallineamenti nella stessa fascia.
 - **Percorso di backup configurabile nel Kit Post-Installazione**: la Card 3 del Tab 6 non usa più `Usb_1Tb/Backup` fisso; il campo *Percorso di backup* viene precompilato con il primo disco esterno rilevato in `/media` da `storage.py` (`<disco>/Backup`, fallback `/media/Backup`), aggiorna la descrizione ed è passato a `POST /api/setup_action` per creare le cartelle e scrivere alias/`BACKUP_DIR` in `/etc/profile.d/backup.sh` su qualsiasi server.
@@ -58,7 +66,7 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
    Se `.env` non esiste il pannello funziona ma **senza autenticazione**: impostare `PANEL_PASS` prima di esporlo in rete.
 3. Apri ZimaOS -> **App / Docker** -> **Importa** -> **Docker Compose**, incolla il contenuto di `docker-compose.yml` (oppure carica il file) e conferma.
 4. Attendi il primo avvio: il container installa i pacchetti di sistema, verifica/installa Czkawka CLI 12.0.2 con checksum, crea automaticamente `stato/`, `stato/icons/`, `icone/` e `integrato_cache/` e avvia `app.py`.
-5. Apri `http://<IP-del-server>:8095/` (es. `http://192.168.1.132:8095/`), accedi con `PANEL_USER` / `PANEL_PASS` se hai creato `.env`, e verifica che la barra superiore mostri **v1.4.8**.
+5. Apri `http://<IP-del-server>:8095/` (es. `http://192.168.1.132:8095/`), accedi con `PANEL_USER` / `PANEL_PASS` se hai creato `.env`, e verifica che la barra superiore mostri **v1.4.9**.
 
 ### Metodo B - Clonazione o download da GitHub in `/DATA/AppData/service_zima`
 
@@ -100,6 +108,25 @@ sudo docker compose up -d --force-recreate
 ### Metodo C - Docker Compose generico (fuori da ZimaOS)
 
 `docker-compose.yml` monta `/DATA/AppData/service_zima:/app`: su un host Linux diverso crea la cartella `/DATA/AppData/service_zima` e copia qui i file, oppure modifica il primo volume del compose puntandolo alla cartella desiderata (es. `./:/app`). Gli altri mount (`/DATA`, `/media`, `/sys`, `/var/run/docker.sock`) sono opzionali per il solo avvio: senza di essi l'app parte comunque e mostra i dati disponibili.
+
+### Cambio o aggiornamento del compose su ZimaOS (reimport da UI)
+
+Se l'app è stata importata dalla UI di ZimaOS, il container è gestito da un compose di ZimaOS in `/var/lib/casaos/apps/<appid>/docker-compose.yml`, non da `/DATA/AppData/service_zima/docker-compose.yml`. In quel caso non lanciare `docker compose up -d` dalla cartella del repo: userebbe lo stesso nome container/porta 8095.
+
+1. Verifica quale progetto gestisce il container:
+   ```bash
+   sudo docker inspect service_zima --format 'dir={{index .Config.Labels "com.docker.compose.project.working_dir"}}'
+   ```
+   Se `dir` è `/var/lib/casaos/apps/<appid>`, segui questa procedura.
+2. Esegui il backup del compose ZimaOS e dei dati critici (`.env`, `stato/`, `icone/`, codice), senza toccare `/DATA/AppData/service_zima`:
+   ```bash
+   sudo mkdir -p /DATA/AppData/service_zima_archivio/backup/pre_reimport_zimaos_YYYYMMDD
+   sudo cp -a /var/lib/casaos/apps/<appid>/docker-compose.yml /DATA/AppData/service_zima_archivio/backup/pre_reimport_zimaos_YYYYMMDD/docker-compose.zimaos.yml
+   sudo tar -C /DATA/AppData --exclude='service_zima/integrato_cache' --exclude='service_zima/tools' --exclude='service_zima/.cache' --exclude='service_zima/__pycache__' -czf /DATA/AppData/service_zima_archivio/backup/pre_reimport_zimaos_YYYYMMDD/service_zima_dati.tar.gz service_zima
+   ```
+3. Se è attivo un container avviato dal compose del repo, fermalo con `cd /DATA/AppData/service_zima && sudo docker compose down` (non usare `down -v`). Rimuovi poi la vecchia tile da ZimaOS senza confermare la cancellazione dei dati dell'app.
+4. Mostra il compose aggiornato con `sudo cat /DATA/AppData/service_zima/docker-compose.yml` e importalo in ZimaOS da **App/Docker → Importa → Docker Compose**, incollando tutto il YAML. ZimaOS assegna un nuovo `<appid>` e può riscrivere il compose (`name` omesso, `network_mode: bridge`, `memory: 1.56GB` equivalente a `1675037245` byte, `command` in stile `>`): sono differenze normali.
+5. Verifica l'avvio con `sudo docker logs --tail=30 service_zima` (deve comparire `service_zima avviato sulla porta 8095`) e controlla che la pagina mostri la versione aggiornata. Dopo l'import, eventuali modifiche al compose del repo non aggiornano da sole il compose di ZimaOS: va ripetuto l'import dalla UI.
 
 ## Configurazione (file `.env`)
 
@@ -170,13 +197,14 @@ service_zima/
 ├── .gitignore                           # Esclude stato/, icone/, cache, .env, log, sqlite, smoke
 ├── README.md                            # Questo documento
 ├── NOTE_REVISIONE.md                    # Storico dettagliato delle revisioni
-└── test_service_zima_*.py               # Suite di test automatici (unittest, 66 test)
+└── test_service_zima_*.py               # Suite di test automatici (unittest, 69 test)
     ├── test_service_zima_cpu_percent.py          # Percentuale CPU Docker per container
     ├── test_service_zima_docker_groups.py        # Gruppi Home, override JSON, endpoint /api/home/docker/group
     ├── test_service_zima_docker_memory.py        # RAM netta Docker, SSH Home, endpoint HTTP
     ├── test_service_zima_dup_ui.py               # Pannello stato scansione File duplicati
     ├── test_service_zima_home_docker_autonomy.py # Telemetria Home autonoma da home_links.json
-    ├── test_service_zima_release_v148.py         # Link chicohaager, percorso backup configurabile, versione e documentazione v1.4.8
+    ├── test_service_zima_release_v148.py         # Link chicohaager, percorso backup configurabile, documentazione v1.4.8
+    ├── test_service_zima_release_v149.py         # Versione e documentazione v1.4.9, hardening e compose ZimaOS
     ├── test_service_zima_review_20261228.py      # Hardening: escaping JSON in pagina, cron, CSRF Origin, mkdir, run_on_host, icone
     ├── test_service_zima_thermal_policy.py       # Profili CPU, regolatore termico, anti-flapping, Profili 24H, endpoint HTTP
     └── test_service_zima_trash_cleanup.py        # Cestini standard, dedup inode, svuotamento read-only

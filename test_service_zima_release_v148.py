@@ -20,8 +20,7 @@ NOTES_PATH = os.path.join(APP_DIR, "NOTE_REVISIONE.md")
 
 
 class ReleaseV148Tests(unittest.TestCase):
-    def test_version_is_148(self):
-        self.assertEqual(app.APP_VERSION, "1.4.8")
+    def test_template_uses_version_placeholder(self):
         with open(TEMPLATE_PATH, "r", encoding="utf-8") as handle:
             html = handle.read()
         self.assertIn("v__APP_VERSION__", html)
@@ -154,9 +153,8 @@ class ReleaseV148Tests(unittest.TestCase):
     def test_readme_and_notes_v148_release(self):
         with open(README_PATH, "r", encoding="utf-8") as handle:
             readme = handle.read()
-        self.assertIn("# Service Zima (v1.4.8)", readme)
-        self.assertIn("## Novità della v1.4.8", readme)
-        self.assertIn("**v1.4.8**", readme)
+        self.assertIn("### Novità della v1.4.8", readme)
+        self.assertIn("v1.4.8", readme)
         for marker in (
             "80%", "25W / 35W", "70%", "15W / 25W", "Eco", "10W / 15W",
             "anti-flapping", "20 secondi", "Percorso di backup configurabile",
