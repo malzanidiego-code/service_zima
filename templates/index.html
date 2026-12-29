@@ -10,27 +10,37 @@
     --bg: #0f172a; --card: #1e293b; --border: rgba(255, 255, 255, 0.48); --text: #f8fafc;
     --muted: #94a3b8; --primary: #3b82f6; --primary-h: #2563eb;
     --success: #10b981; --danger: #ef4444; --warn: #f59e0b;
+    color-scheme: dark;
   }
   * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-  body { margin: 0; background: var(--bg); color: var(--text); padding: 16px 20px; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 12px 20px; }
   .container { width: 98%; max-width: 100%; margin: 0 auto; }
-  .tabs-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-left: auto; }
+  .tabs-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; flex: 0 0 auto; flex-shrink: 0; margin-left: clamp(16px, 2vw, 32px); padding-left: 14px; border-left: 1px solid rgba(148, 163, 184, 0.16); }
+  .tabs-actions .btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+  .tabs-actions .btn-outline { background: #0f172a; border: 1px solid rgba(148, 163, 184, 0.28); color: #cbd5e1; }
+  .tabs-actions .btn-outline:hover { background: #1e293b; border-color: rgba(148, 163, 184, 0.45); }
+  .tabs-actions #poweroff { background: #ef4444; border: 1px solid #ef4444; color: #ffffff; }
+  .tabs-actions #poweroff:hover { background: #dc2626; border-color: #dc2626; }
+  #home-edit-toggle { padding: 4px 8px; }
   .app-version { font-size: 0.72rem; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; letter-spacing: 0.3px; white-space: nowrap; }
   #power-actions { display: inline-flex; gap: 10px; }
   #power-menu-toggle { display: none; }
   #power-progress { max-width: 300px; color: var(--muted); font-size: 0.82rem; text-align: right; }
-  @media (max-width: 760px) { .tabs-actions { justify-content: flex-start; margin-left: 0; } #power-progress { text-align: left; } }
+  @media (max-width: 760px) { .tabs-actions { justify-content: flex-start; margin-left: 0; padding-left: 0; border-left: none; } #power-progress { text-align: left; } }
   .badge { background: var(--primary); font-size: 0.8rem; padding: 4px 10px; border-radius: 99px; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
-  .tab { background: var(--card); border: 1px solid var(--border); color: var(--muted); padding: 7px 12px; border-radius: 8px; cursor: pointer; font-weight: 600; transition: 0.2s; font-size: 0.88rem; }
-  .tab.active { background: var(--primary); color: white; border-color: var(--primary); }
+  .tabs { display: flex; width: 100%; gap: 2px; margin-bottom: 8px; padding: 4px 12px; flex-wrap: nowrap; align-items: center; justify-content: space-between; }
+  .tab { flex: 0 1 auto; background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; color: #94a3b8; padding: 7px 6px; cursor: pointer; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: clamp(12px, 0.85vw, 13.5px); font-weight: 500; letter-spacing: 0.015em; line-height: 1.1; white-space: nowrap; transition: color 0.18s, border-color 0.18s; }
+  .tab:hover { color: #f8fafc; }
+  .tab.active { background: transparent; color: #ffffff; font-weight: 600; border-bottom: 2px solid #3b82f6; }
+  @media (max-width: 1279px) { .tabs { flex-wrap: wrap; } }
+  @media (min-width: 1280px) { .tabs, .tabs-actions { flex-wrap: nowrap; } .tab { white-space: nowrap; } }
   .panel { display: none; }
   .panel.active { display: block; }
-  .home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; padding: 9px 12px; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 11px; background: #0b1220; }
+  .home-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px; align-items: start; padding: 9px 12px; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 11px; background: #0b1220; }
   .home-group { grid-column: 1 / -1; min-width: 0; }
   .home-group h2 { margin: 0 0 7px; padding: 0; color: #e2e8f0; font-size: 0.95rem; font-weight: 600; line-height: 1.25; }
   .home-grid:not(.home-editing) .home-group h2 { display: none !important; }
-  .home-group-items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+  .home-group-items { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
   .home-group-items .home-link { margin-bottom: 0; }
   .home-group-items .home-node-card { min-height: 44px; }
   .home-link { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 48px; margin-bottom: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--card); color: var(--text); text-decoration: none; transition: background 0.18s, transform 0.18s; }
@@ -47,6 +57,7 @@
   .home-link-text { display: flex; min-width: 0; flex: 1; flex-direction: column; justify-content: center; }
   .home-link-name { overflow: hidden; font-size: 0.9rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
   .home-link-url { display: none; }
+  @media (max-width: 1250px) { .home-grid, .home-group-items { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 900px) { .home-grid, .home-group-items { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 560px) { .home-grid, .home-group-items { grid-template-columns: 1fr; } }
   .home-dk { margin: 0 0 12px; padding: 9px 12px; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 11px; background: #0b1220; }
@@ -55,8 +66,9 @@
   .home-dk-head span { overflow: hidden; color: var(--muted); font-size: 0.7rem; text-overflow: ellipsis; white-space: nowrap; }
   .home-dk-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
   .home-dk-metric { min-width: 0; padding: 7px 11px; border: 1px solid rgba(148, 163, 184, 0.38); border-radius: 9px; background: #1b2a44; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05); }
-  .home-dk-label { color: var(--muted); font-size: 0.64rem; font-weight: 700; letter-spacing: 0.5px; }
-  .home-dk-value { margin-top: 1px; overflow: hidden; color: #e2e8f0; font-size: 1.02rem; font-weight: 700; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .home-dk-metric-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .home-dk-label { flex: 0 0 auto; color: var(--muted); font-size: 0.64rem; font-weight: 700; letter-spacing: 0.5px; }
+  .home-dk-value { margin-top: 0; overflow: hidden; color: #e2e8f0; font-size: 1.02rem; font-weight: 700; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .home-dk-sub { margin-top: 0; overflow: hidden; color: var(--muted); font-size: 0.64rem; text-overflow: ellipsis; white-space: nowrap; }
   .home-dk-bar { height: 3px; margin-top: 4px; overflow: hidden; border-radius: 999px; background: rgba(148, 163, 184, 0.16); }
   .home-dk-bar > span { display: block; width: 0; height: 100%; border-radius: 999px; background: #38bdf8; transition: width 0.35s ease; }
@@ -75,7 +87,9 @@
   .home-dk-support-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 2px; border: none; background: transparent; color: #94a3b8; font-family: inherit; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.5px; text-align: left; cursor: pointer; }
   .home-dk-support-head:hover, .home-dk-support-head:focus-visible { color: #cbd5e1; }
   .home-dk-support-arrow { display: inline-block; width: 12px; flex: 0 0 12px; font-size: 0.7rem; line-height: 1; }
-  .home-dk-support-cards { margin-top: 5px; }
+  .home-dk-support-cards { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 5px; }
+  .home-dk-support-cards .home-dk-icon { display: none; }
+  .home-dk-support-cards .home-dk-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
   .home-dk-support-cards[hidden] { display: none !important; }
   .home-dk-move { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 18px; height: 18px; margin-top: 0; padding: 0; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 5px; background: rgba(148, 163, 184, 0.08); color: #94a3b8; font-family: inherit; font-size: 0.66rem; font-weight: 700; line-height: 1; cursor: pointer; opacity: 0.7; transition: opacity 0.18s, color 0.18s, border-color 0.18s, background 0.18s; }
   .home-dk-card:hover .home-dk-move, .home-dk-card:focus-within .home-dk-move, .home-dk-move:focus-visible { opacity: 1; }
@@ -170,6 +184,8 @@
   .btn-warn:hover { background: #d97706; }
   .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
   .btn-outline:hover { background: #334155; }
+  .btn-primary { background: rgba(59, 130, 246, 0.16); border: 1px solid rgba(59, 130, 246, 0.45); color: #93c5fd; }
+  .btn-primary:hover { background: rgba(59, 130, 246, 0.26); border-color: rgba(59, 130, 246, 0.62); color: #bfdbfe; }
   .report-btn { display:inline-flex; align-items:center; gap:9px; padding:10px 16px; font-size:0.95rem; position:relative; overflow:hidden; }
   .report-btn.running { padding-bottom:20px; }
   .report-progress { position:absolute; left:12px; right:12px; bottom:7px; height:3px; background:#0f172a; border-radius:99px; overflow:hidden; }
@@ -212,9 +228,13 @@
   .profile-btn-xs { padding: 10px 12px; font-size: 0.92rem; }
   .profile-btn:hover { opacity: 0.95; }
   .profile-btn.active-profile { opacity: 1; border: 2px solid #ffffff; box-shadow: 0 0 18px rgba(255,255,255,0.28); transform: translateY(-1px); }
+  #btn-prof-eco.active-profile { border-color: #10b981; box-shadow: 0 0 16px rgba(16,185,129,0.32); }
+  #btn-prof-balance.active-profile { border-color: #3b82f6; box-shadow: 0 0 16px rgba(59,130,246,0.35); }
+  #btn-prof-performance.active-profile { border-color: #f59e0b; box-shadow: 0 0 16px rgba(245,158,11,0.35); }
   .brightness-btn { opacity: 0.72; border: 2px solid var(--border); padding: 6px 13px; transition: all 0.2s ease; }
   .brightness-btn:hover { opacity: 0.95; background: #334155; }
-  .brightness-btn.active-profile { opacity: 1; border: 2px solid #ffffff; box-shadow: 0 0 18px rgba(255,255,255,0.28); transform: translateY(-1px); }
+  .brightness-btn.active-profile { opacity: 1; background: var(--primary); border-color: var(--primary); color: #ffffff; box-shadow: 0 0 14px rgba(59,130,246,0.35); transform: translateY(-1px); }
+  .brightness-btn.active-profile:hover { background: var(--primary-h); border-color: var(--primary-h); }
   .active-badge { padding: 6px 14px; border-radius: 99px; font-size: 0.85rem; font-weight: 700; letter-spacing: 0.4px; }
   .badge-eco { background: rgba(16,185,129,0.2); color: #34d399; border: 1px solid #10b981; }
   .badge-balance { background: rgba(59,130,246,0.2); color: #60a5fa; border: 1px solid #3b82f6; }
@@ -228,6 +248,9 @@
   .thermal-badge.on { background:rgba(16,185,129,0.18); color:#34d399; border-color:#10b981; }
   .thermal-badge.hot { background:rgba(239,68,68,0.22); color:#fca5a5; border-color:#ef4444; }
   .thermal-badge.off { background:rgba(148,163,184,0.18); color:#cbd5e1; border-color:#64748b; }
+  .thermal-badge.profile-eco { background:rgba(16,185,129,0.18); color:#34d399; border-color:#10b981; }
+  .thermal-badge.profile-balance { background:rgba(59,130,246,0.18); color:#60a5fa; border-color:#3b82f6; }
+  .thermal-badge.profile-performance { background:rgba(245,158,11,0.20); color:#fbbf24; border-color:#f59e0b; }
   .thermal-toggle { display:inline-flex; align-items:center; gap:6px; margin:0; font-size:0.8rem; color:var(--text); cursor:pointer; }
   .thermal-toggle input { width:auto; margin:0; cursor:pointer; }
   .thermal-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
@@ -236,7 +259,7 @@
   .thermal-band-sub { color:var(--muted); font-size:0.72rem; line-height:1.25; }
   .thermal-fields { display:flex; gap:8px; flex-wrap:wrap; }
   .thermal-field { display:flex; align-items:center; gap:6px; margin:0; font-size:0.75rem; color:var(--muted); min-width:0; }
-  .thermal-field input, .thermal-field select { padding:5px 7px; border-radius:6px; border:1px solid var(--border); background:#0f172a; color:var(--text); font-size:0.8rem; min-width:0; }
+  .thermal-field input, .thermal-field select { padding:5px 7px; border-radius:6px; border:1px solid var(--border); background:#0f172a; color:var(--text); font-size:0.8rem; min-width:0; color-scheme:dark; }
   .thermal-field input[type="number"] { width:70px; }
   .thermal-field select { flex:1; }
   .thermal-actions { display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; margin-top:8px; }
@@ -446,32 +469,27 @@
       <div class="home-dk-head"><strong>Docker</strong><span id="home-dk-status">Lettura...</span></div>
       <div class="home-dk-summary">
         <div class="home-dk-metric" data-metric="run">
-          <div class="home-dk-label">RUN</div>
-          <div class="home-dk-value" id="home-dk-run-value">--</div>
+          <div class="home-dk-metric-head"><span class="home-dk-label">RUN</span><span class="home-dk-value" id="home-dk-run-value">--</span></div>
           <div class="home-dk-sub" id="home-dk-run-sub">attivi / totali</div>
           <div class="home-dk-bar"><span id="home-dk-run-bar"></span></div>
         </div>
         <div class="home-dk-metric" data-metric="health">
-          <div class="home-dk-label">HEALTH</div>
-          <div class="home-dk-value" id="home-dk-health-value">--</div>
+          <div class="home-dk-metric-head"><span class="home-dk-label">HEALTH</span><span class="home-dk-value" id="home-dk-health-value">--</span></div>
           <div class="home-dk-sub" id="home-dk-health-sub">healthy / healthcheck</div>
           <div class="home-dk-bar"><span id="home-dk-health-bar"></span></div>
         </div>
         <div class="home-dk-metric" data-metric="wud">
-          <div class="home-dk-label">WUD</div>
-          <div class="home-dk-value" id="home-dk-wud-value">--</div>
+          <div class="home-dk-metric-head"><span class="home-dk-label">WUD</span><span class="home-dk-value" id="home-dk-wud-value">--</span></div>
           <div class="home-dk-sub" id="home-dk-wud-sub">aggiornamenti</div>
           <div class="home-dk-bar"><span id="home-dk-wud-bar"></span></div>
         </div>
         <div class="home-dk-metric" data-metric="ram" title="RAM attiva dei container (Page Cache esclusa, come docker stats)">
-          <div class="home-dk-label">RAM</div>
-          <div class="home-dk-value" id="home-dk-ram-value">--</div>
+          <div class="home-dk-metric-head"><span class="home-dk-label">RAM</span><span class="home-dk-value" id="home-dk-ram-value">--</span></div>
           <div class="home-dk-sub" id="home-dk-ram-sub">container</div>
           <div class="home-dk-bar"><span id="home-dk-ram-bar"></span></div>
         </div>
         <div class="home-dk-metric" data-metric="cpu">
-          <div class="home-dk-label">CPU</div>
-          <div class="home-dk-value" id="home-dk-cpu-value">--</div>
+          <div class="home-dk-metric-head"><span class="home-dk-label">CPU</span><span class="home-dk-value" id="home-dk-cpu-value">--</span></div>
           <div class="home-dk-sub" id="home-dk-cpu-sub">uso container</div>
           <div class="home-dk-bar"><span id="home-dk-cpu-bar"></span></div>
         </div>
@@ -1114,8 +1132,18 @@ function renderThermal(t) {
   const badge = document.getElementById("thermal-badge");
   if (badge) {
     const cls = t.enabled ? (t.current_band === 3 ? "hot" : "on") : "off";
-    badge.className = "thermal-badge " + cls;
-    badge.innerText = t.auto_text || (t.enabled ? "AUTO TERMICO: ATTIVO" : "AUTO TERMICO: MANUALE");
+    const autoText = t.auto_text || "";
+    let thermalProfile = t.current_profile || null;
+    if (t.enabled && !thermalProfile) {
+      if (/->\s*Performance/i.test(autoText)) thermalProfile = "performance";
+      else if (/->\s*(Bilanciato|Balance)/i.test(autoText)) thermalProfile = "balance";
+      else if (/->\s*Eco/i.test(autoText)) thermalProfile = "eco";
+    }
+    const profileCls = t.enabled && thermalProfile === "performance" ? " profile-performance"
+      : t.enabled && thermalProfile === "balance" ? " profile-balance"
+      : t.enabled && thermalProfile === "eco" ? " profile-eco" : "";
+    badge.className = "thermal-badge " + cls + profileCls;
+    badge.innerText = autoText || (t.enabled ? "AUTO TERMICO: ATTIVO" : "AUTO TERMICO: MANUALE");
     badge.title = t.last_error ? ("Ultimo errore: " + t.last_error) : "";
   }
   const toggle = document.getElementById("thermal-enabled");
