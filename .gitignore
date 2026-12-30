@@ -1,5 +1,6 @@
 # Stato locale, cache e dati generati a runtime (creati automaticamente al primo avvio)
 stato/
+archivio/
 integrato_cache/
 icone/
 tools/czkawka_cli

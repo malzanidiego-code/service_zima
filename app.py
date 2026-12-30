@@ -28,6 +28,7 @@ import sys
 
 import storage
 import maintenance
+import backup_manager
 
 
 def _env_int(name, default):
@@ -66,7 +67,7 @@ def ensure_app_directories():
 ensure_app_directories()
 
 PORT = _env_int("PORT", 8095)
-APP_VERSION = "1.4.9"
+APP_VERSION = "1.5.0"
 MAX_POST_BYTES = 5 * 1024 * 1024
 PANEL_USER = os.environ.get("PANEL_USER", "admin")
 PANEL_PASS = os.environ.get("PANEL_PASS", "")
@@ -838,6 +839,13 @@ def get_default_backup_path():
     except Exception:
         pass
     return DEFAULT_SETUP_BACKUP_PATH
+
+
+backup_manager.configure(
+    state_dir=STATE_DIR,
+    atomic_write_json=_atomic_write_json,
+    default_backup_path_fn=get_default_backup_path,
+)
 
 
 def normalize_setup_backup_path(raw):
@@ -3983,6 +3991,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send_json(maintenance.read_report_progress((qs.get("name") or [""])[0]))
         if parsed.path == "/api/trash/scan":
             return self.send_json(maintenance.scan_trash())
+        if parsed.path == "/api/backups/jobs":
+            return self.send_json({
+                "ok": True,
+                "jobs": backup_manager.list_jobs_view(report_status_fn=report_status),
+            })
+        if parsed.path == "/api/backups/folder-stats":
+            return self.send_json(backup_manager.folder_stats((qs.get("path") or [""])[0]))
 
         if parsed.path == "/":
             self.send_response(200)
@@ -4276,6 +4291,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if parsed.path == "/api/trash/empty":
             return self.send_json(maintenance.empty_trash(str(data.get("path", "")) or None))
 
+        if parsed.path == "/api/backups/jobs":
+            result = backup_manager.create_job(data)
+            return self.send_json(result, 200 if result.get("ok") else 400)
+        m_run = re.match(r"^/api/backups/jobs/([A-Za-z0-9_-]+)/run$", parsed.path)
+        if m_run:
+            result = backup_manager.start_job(m_run.group(1), manual=True)
+            code = 200 if result.get("ok") else (409 if result.get("busy") else 400)
+            return self.send_json(result, code)
+
         if parsed.path == "/api/duplicates/start":
             path_a = os.path.realpath(data.get("path_a", ""))
             path_b = os.path.realpath(data.get("path_b", ""))
@@ -4495,6 +4519,73 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 payload["output"] = f"Errore host: {e}"
                 self.send_json(payload)
 
+    def do_PUT(self):
+        if not self.check_auth():
+            return
+        try:
+            self._do_put()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as exc:
+            try:
+                self.send_json({"ok": False, "error": f"Errore interno: {exc}"}, 500)
+            except Exception:
+                pass
+
+    def _do_put(self):
+        h, o = self.headers.get("Host", ""), self.headers.get("Origin", "")
+        if o and h and not _is_same_origin(o, h):
+            return self.send_json({"ok": False, "error": "CSRF"}, 403)
+        parsed = urlparse(self.path)
+        m = re.match(r"^/api/backups/jobs/([A-Za-z0-9_-]+)$", parsed.path)
+        if not m:
+            return self.send_json({"ok": False, "error": "Endpoint non trovato."}, 404)
+        try:
+            length = int(self.headers.get("Content-Length", 0) or 0)
+        except ValueError:
+            self.close_connection = True
+            return self.send_json({"ok": False, "error": "Content-Length non valido."}, 400)
+        if length < 0 or length > MAX_POST_BYTES:
+            self.close_connection = True
+            return self.send_json({"ok": False, "error": "Richiesta troppo grande o non valida."}, 413)
+        raw_body = self.rfile.read(length) if length > 0 else b""
+        data = {}
+        if raw_body:
+            try:
+                data = json.loads(raw_body.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                return self.send_json({"ok": False, "error": "JSON non valido."}, 400)
+            if not isinstance(data, dict):
+                return self.send_json({"ok": False, "error": "Formato richiesta non valido."}, 400)
+        result = backup_manager.update_job(m.group(1), data)
+        code = 200 if result.get("ok") else (404 if "non trovato" in str(result.get("error", "")).lower() else 400)
+        return self.send_json(result, code)
+
+    def do_DELETE(self):
+        if not self.check_auth():
+            return
+        try:
+            self._do_delete()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as exc:
+            try:
+                self.send_json({"ok": False, "error": f"Errore interno: {exc}"}, 500)
+            except Exception:
+                pass
+
+    def _do_delete(self):
+        h, o = self.headers.get("Host", ""), self.headers.get("Origin", "")
+        if o and h and not _is_same_origin(o, h):
+            return self.send_json({"ok": False, "error": "CSRF"}, 403)
+        parsed = urlparse(self.path)
+        m = re.match(r"^/api/backups/jobs/([A-Za-z0-9_-]+)$", parsed.path)
+        if not m:
+            return self.send_json({"ok": False, "error": "Endpoint non trovato."}, 404)
+        result = backup_manager.delete_job(m.group(1))
+        code = 200 if result.get("ok") else (409 if "esecuzione" in str(result.get("error", "")).lower() else 404)
+        return self.send_json(result, code)
+
 
 class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
@@ -4504,9 +4595,15 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
 if __name__ == "__main__":
     ensure_app_directories()
     get_cpu_usage()
+    try:
+        backup_manager.cleanup_stale_locks()
+        backup_manager.load_jobs()
+    except Exception as exc:
+        print(f"ATTENZIONE: inizializzazione backup_manager: {exc}", flush=True)
     threading.Thread(target=nightly_scheduler, daemon=True).start()
     threading.Thread(target=_hash_cache_cleanup_loop, daemon=True).start()
     threading.Thread(target=thermal_controller_loop, daemon=True).start()
+    threading.Thread(target=backup_manager.backup_scheduler_loop, daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     if not PANEL_PASS:
         print("ATTENZIONE: PANEL_PASS non impostata, pannello accessibile senza autenticazione.", flush=True)

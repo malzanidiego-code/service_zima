@@ -435,6 +435,63 @@
   .hm-box input, .hm-box select { width:100%; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:#0f172a; color:var(--text); }
   .hm-ssh-toggle { display:flex; align-items:center; gap:8px; font-size:0.84rem; color:var(--text); cursor:pointer; }
   .hm-box .hm-ssh-toggle input { width:auto; margin:0; padding:0; }
+  /* v1.5.0 - Crea Backup (Jobs + Wizard) */
+  .backup-head { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; margin: 0 0 14px; flex-wrap:wrap; }
+  .backup-sub { margin:5px 0 0; color:var(--muted); font-size:0.84rem; }
+  .backup-card { padding:18px; }
+  .backup-step { margin-top:18px; padding-top:14px; border-top:1px solid rgba(148,163,184,0.18); }
+  .backup-step h3 { margin:0 0 10px; font-size:1rem; }
+  .backup-jobs-list { display:grid; gap:12px; }
+  .backup-job-card { border:1px solid rgba(148,163,184,0.32); border-radius:11px; background:#0f172a; padding:14px 16px; display:flex; flex-direction:column; gap:10px; }
+  .backup-job-top { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .backup-job-title { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
+  .backup-job-title strong { font-size:0.98rem; color:#e2e8f0; overflow-wrap:anywhere; }
+  .backup-badge { display:inline-flex; align-items:center; padding:2px 8px; border-radius:999px; border:1px solid rgba(56,189,248,0.35); background:rgba(56,189,248,0.10); color:#7dd3fc; font-size:0.68rem; font-weight:700; letter-spacing:0.2px; white-space:nowrap; }
+  .backup-badge.sync { border-color:rgba(245,158,11,0.45); background:rgba(245,158,11,0.12); color:#fbbf24; }
+  .backup-badge.move { border-color:rgba(239,68,68,0.45); background:rgba(239,68,68,0.12); color:#fca5a5; }
+  .backup-badge.db { border-color:rgba(16,185,129,0.45); background:rgba(16,185,129,0.12); color:#34d399; }
+  .backup-job-path { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:0.78rem; color:#93c5fd; word-break:break-all; }
+  .backup-job-meta { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; color:var(--muted); font-size:0.8rem; }
+  .backup-status-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#64748b; margin-right:5px; vertical-align:middle; }
+  .backup-status-dot.ok { background:var(--success); }
+  .backup-status-dot.error { background:var(--danger); }
+  .backup-status-dot.running { background:var(--warn); }
+  .backup-job-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .backup-toggle { display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; color:var(--text); cursor:pointer; white-space:nowrap; }
+  .backup-toggle input { width:auto; margin:0; cursor:pointer; }
+  .backup-empty { padding:36px 20px; border:1px dashed rgba(148,163,184,0.42); border-radius:11px; text-align:center; background:#0f172a; }
+  .backup-empty p { color:var(--muted); margin:0 0 14px; }
+  .backup-source-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .backup-source-input { flex:1 1 340px; min-width:0; padding:9px 11px; border-radius:8px; border:1px solid var(--border); background:#0f172a; color:#38bdf8; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:0.85rem; }
+  .backup-pill { margin-top:8px; display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:999px; border:1px solid rgba(56,189,248,0.30); background:rgba(56,189,248,0.08); color:#bae6fd; font-size:0.78rem; max-width:100%; word-break:break-all; }
+  .backup-disk-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; }
+  .backup-disk-card { border:2px solid rgba(148,163,184,0.28); border-radius:10px; background:#0f172a; padding:11px 12px; cursor:pointer; min-width:0; transition:border-color 0.15s, background 0.15s; }
+  .backup-disk-card:hover { border-color:rgba(56,189,248,0.55); }
+  .backup-disk-card.selected { border-color:var(--primary); background:rgba(59,130,246,0.14); }
+  .backup-disk-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .backup-disk-name { font-weight:700; color:#e2e8f0; font-size:0.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .backup-disk-path { margin-top:3px; color:var(--muted); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:0.72rem; word-break:break-all; }
+  .backup-disk-free { margin-top:7px; color:#34d399; font-size:0.8rem; font-weight:600; }
+  .backup-field { display:flex; flex-direction:column; gap:5px; font-size:0.82rem; color:var(--muted); margin-top:10px; }
+  .backup-field input, .backup-field select, .backup-field textarea { padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:#0f172a; color:var(--text); font-size:0.88rem; color-scheme:dark; }
+  .backup-field textarea { resize:vertical; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:0.8rem; }
+  .backup-advanced { margin-top:18px; padding:12px 14px; border:1px solid rgba(148,163,184,0.25); border-radius:10px; background:rgba(15,23,42,0.55); }
+  .backup-advanced summary { cursor:pointer; color:#e2e8f0; font-weight:700; font-size:0.88rem; }
+  .backup-days { display:flex; gap:10px; flex-wrap:wrap; margin-top:8px; }
+  .backup-days label { display:inline-flex; align-items:center; gap:4px; font-size:0.78rem; color:#cbd5e1; cursor:pointer; }
+  .backup-days input { width:auto; margin:0; padding:0; }
+  .backup-next-runs { margin-top:8px; color:#93c5fd; font-size:0.78rem; min-height:18px; }
+  .backup-db-box { margin-top:14px; padding-top:12px; border-top:1px solid rgba(148,163,184,0.18); }
+  .backup-wizard-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:18px; flex-wrap:wrap; }
+  .backup-modal { display:none; position:fixed; inset:0; background:rgba(2,6,23,0.78); z-index:9998; place-items:center; }
+  .backup-modal.open { display:grid; }
+  .backup-modal-box { width:min(640px, 94vw); max-height:86vh; overflow:auto; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .backup-modal-head, .backup-modal-actions { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .backup-modal-actions { justify-content:flex-end; }
+  @media (max-width: 700px) {
+    .backup-job-actions .btn { flex:1 1 auto; }
+    .backup-disk-grid { grid-template-columns:1fr; }
+  }
 </style>
 </head>
 <body>
@@ -442,7 +499,7 @@
   <div class="tabs">
     <div class="tab active" onclick="showTab('home', this)">Home</div>
     <div class="tab" onclick="showTab('cpu', this)">1. Profili CPU &amp; Sistema</div>
-    <div class="tab" onclick="showTab('backup', this)">2. Prepara Script</div>
+    <div class="tab" onclick="showTab('backup', this)">2. Crea Backup</div>
     <div class="tab" onclick="showTab('disks', this)">3. Stato Dischi</div>
     <div class="tab" onclick="showTab('reports', this)">4. Report</div>
     <div class="tab" onclick="showTab('trash', this)">5. Cestini</div>
@@ -683,100 +740,133 @@
     </div>
   </div>
 
-  <!-- TAB 2: BACKUP -->
+  <!-- TAB 2: CREA BACKUP -->
   <div id="tab-backup" class="panel">
-    <div class="grid-2">
-      <div class="card">
-        <h3>1. Cartella Origine <button class="btn btn-sm btn-outline" onclick="browse('src', '')">Dischi</button></h3>
-        <div class="path-bar" id="src-path">Seleziona un disco...</div>
-        <div class="browser-list" id="src-list"></div>
+    <div id="backup-list-view">
+      <div class="backup-head">
+        <div>
+          <h3 style="margin:0;">I miei Backup (Jobs)</h3>
+          <p class="backup-sub">Backup autonomi gestiti da service_zima (rsync, file in chiaro): nessun Cron esterno richiesto. Ispirato all'app <a href="https://github.com/chicohaager/cron" target="_blank" rel="noopener">Cron</a> di chicohaager.</p>
+        </div>
+        <button class="btn btn-success" onclick="openBackupWizard()">+ Nuovo Backup</button>
       </div>
-      <div class="card">
-        <h3>2. Cartella Destinazione
-          <div style="display:flex; gap:6px;">
-            <button class="btn btn-sm btn-success" onclick="createFolder()">+ Nuova Cartella</button>
-            <button class="btn btn-sm btn-outline" onclick="browse('dst', '')">Dischi</button>
+      <div id="backup-jobs-list" class="backup-jobs-list"></div>
+    </div>
+
+    <div id="backup-wizard-view" style="display:none;">
+      <div class="backup-head">
+        <div>
+          <h3 id="backup-wizard-title" style="margin:0;">Nuovo Backup</h3>
+          <p class="backup-sub">Configura origine, destinazione e pianificazione. Il backup viene eseguito in background senza limiti di tempo.</p>
+        </div>
+        <button class="btn btn-sm btn-outline" onclick="closeBackupWizard()">&#8592; Torna ai Jobs</button>
+      </div>
+      <div class="card backup-card">
+        <h3>Tipo di operazione</h3>
+        <div class="modes backup-modes">
+          <div class="mode-box selected" data-bmode="backup" onclick="selectBackupMode('backup')">
+            <h4>Backup</h4>
+            <p>Copia sicura incrementale: copia i file nuovi o aggiornati e mantiene intatti quelli vecchi a destinazione.</p>
           </div>
-        </h3>
-        <div class="path-bar" id="dst-path">Seleziona un disco...</div>
-        <div class="browser-list" id="dst-list"></div>
+          <div class="mode-box" data-bmode="sync" onclick="selectBackupMode('sync')">
+            <h4>Sincronizza</h4>
+            <p>Copia speculare con --delete: rende la destinazione identica alla cartella di origine.</p>
+          </div>
+          <div class="mode-box" data-bmode="move" onclick="selectBackupMode('move')">
+            <h4>Sposta</h4>
+            <p>Trasferisce tutto a destinazione e rimuove file e cartelle vuote di origine.</p>
+          </div>
+        </div>
+
+        <div class="backup-step">
+          <h3>1. Cosa vuoi proteggere? (Origine)</h3>
+          <div class="backup-source-row">
+            <button class="btn btn-sm btn-outline" onclick="openFolderPicker()">Scegli cartella...</button>
+            <input id="backup-source-path" class="backup-source-input" placeholder="/DATA/Gallery/immich/library" oninput="onBackupSourceTyped()">
+          </div>
+          <div id="backup-source-pill" class="backup-pill">Nessuna cartella selezionata</div>
+        </div>
+
+        <div class="backup-step">
+          <h3>2. Dove deve andare? (Destinazione)</h3>
+          <div id="backup-dest-disks" class="backup-disk-grid"><span class="smart-note">Rilevamento dischi...</span></div>
+          <label class="backup-field">Sottocartella di destinazione
+            <input id="backup-dest-subpath" placeholder="Backup/NomeCartella" oninput="backupSubpathTouched = true; updateBackupSchedulePreview()">
+          </label>
+        </div>
+
+        <details class="backup-advanced">
+          <summary>Avanzate</summary>
+          <label class="backup-field">Nome job
+            <input id="backup-name" placeholder="es. Backup Immich Foto + DB">
+          </label>
+          <div class="cron-fields">
+            <label>Pianificazione
+              <select id="backup-schedule-type" onchange="updateBackupScheduleFields()">
+                <option value="daily">Ogni giorno</option>
+                <option value="weekly">Settimanale</option>
+                <option value="manual">Solo manuale</option>
+              </select>
+            </label>
+            <label id="backup-time-wrap">Orario
+              <input id="backup-schedule-time" type="time" value="03:00" onchange="updateBackupSchedulePreview()">
+            </label>
+          </div>
+          <div id="backup-days-wrap" class="backup-days" style="display:none;">
+            <label><input type="checkbox" value="mon" onchange="updateBackupSchedulePreview()"> Lun</label>
+            <label><input type="checkbox" value="tue" onchange="updateBackupSchedulePreview()"> Mar</label>
+            <label><input type="checkbox" value="wed" onchange="updateBackupSchedulePreview()"> Mer</label>
+            <label><input type="checkbox" value="thu" onchange="updateBackupSchedulePreview()"> Gio</label>
+            <label><input type="checkbox" value="fri" onchange="updateBackupSchedulePreview()"> Ven</label>
+            <label><input type="checkbox" value="sat" onchange="updateBackupSchedulePreview()"> Sab</label>
+            <label><input type="checkbox" value="sun" checked onchange="updateBackupSchedulePreview()"> Dom</label>
+          </div>
+          <div id="backup-next-runs" class="backup-next-runs"></div>
+
+          <label class="backup-field">Esclusioni (Exclude patterns, una per riga)
+            <textarea id="backup-excludes" rows="3" placeholder="*.tmp&#10;node_modules&#10;.cache"></textarea>
+          </label>
+
+          <div class="backup-db-box">
+            <label class="backup-toggle"><input type="checkbox" id="backup-db-enabled" onchange="updateBackupDbFields()"> Pre-Backup Database Docker (pg_dumpall)</label>
+            <div id="backup-db-fields" class="cron-fields" style="display:none;">
+              <label>Nome container
+                <input id="backup-db-container" placeholder="immich-postgres">
+              </label>
+              <label>Utente DB
+                <input id="backup-db-user" placeholder="postgres">
+              </label>
+              <label>Sottocartella DB
+                <input id="backup-db-subpath" placeholder="Backup/Immich_DB">
+              </label>
+              <label>Retention (giorni)
+                <input id="backup-db-retention" type="number" min="1" max="3650" value="7" style="width:110px;">
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <div class="backup-wizard-actions">
+          <button class="btn btn-outline" onclick="closeBackupWizard()">Annulla</button>
+          <button class="btn btn-success" onclick="saveBackupJob()">Salva Backup</button>
+        </div>
       </div>
     </div>
 
-    <div class="card">
-      <h3>3. Modalita di Operazione</h3>
-      <div class="modes">
-        <div class="mode-box selected" data-mode="backup" onclick="selectMode('backup')">
-          <h4>BACKUP</h4>
-          <p>Copia i file nuovi o aggiornati e mantiene intatti quelli vecchi a destinazione.</p>
+    <div id="backup-picker-modal" class="backup-modal" role="dialog" aria-modal="true" aria-label="Scegli cartella">
+      <div class="backup-modal-box">
+        <div class="backup-modal-head">
+          <strong>Scegli una cartella</strong>
+          <button class="btn btn-sm btn-outline" onclick="closeFolderPicker()">&#10005;</button>
         </div>
-        <div class="mode-box" data-mode="sync" onclick="selectMode('sync')">
-          <h4>SINCRONIZZA</h4>
-          <p>Rende la destinazione identica alla cartella di origine (--delete).</p>
+        <div class="path-bar" id="backup-picker-current" style="margin:0;">Dischi</div>
+        <div class="browser-list" id="backup-picker-list" style="max-height:300px;"></div>
+        <div class="backup-modal-actions">
+          <button class="btn btn-sm btn-outline" onclick="backupPickerGo('')">Dischi</button>
+          <button class="btn btn-sm btn-success" onclick="confirmFolderPicker()">Scegli questa cartella</button>
         </div>
-        <div class="mode-box" data-mode="move" onclick="selectMode('move')">
-          <h4>SPOSTA</h4>
-          <p>Trasferisce tutto a destinazione e rimuove file e cartelle vuote di origine.</p>
-        </div>
-      </div>
-
-      <div class="cron-fields">
-        <label>Nome task
-          <input id="cron-name" placeholder="es. Backup Navidrome">
-        </label>
-        <label>Categoria
-          <input id="cron-category" value="backup">
-        </label>
-        <label>Pianificazione
-          <select id="cron-freq" onchange="updateCronFreq()">
-            <option value="daily">Ogni giorno</option>
-            <option value="weekly">Ogni settimana</option>
-            <option value="custom">Cron personalizzata</option>
-          </select>
-        </label>
-        <label id="cron-time-wrap">Ora
-          <input id="cron-time" type="time" value="03:00">
-        </label>
-        <label id="cron-dow-wrap" style="display:none">Giorno
-          <select id="cron-dow">
-            <option value="1">Lunedì</option>
-            <option value="2">Martedì</option>
-            <option value="3">Mercoledì</option>
-            <option value="4">Giovedì</option>
-            <option value="5">Venerdì</option>
-            <option value="6">Sabato</option>
-            <option value="0">Domenica</option>
-          </select>
-        </label>
-        <label id="cron-expr-wrap" style="display:none">Espressione cron
-          <input id="cron-expr" placeholder="0 3 * * *">
-        </label>
-      </div>
-
-      <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:16px;">
-        <button class="btn btn-success" onclick="generateCron()">Genera Script per Cron</button>
-      </div>
-      <p style="color:#94a3b8; font-size:0.82rem; margin:10px 0 0 0;">
-        Pianificazione consigliata con <a href="https://github.com/chicohaager/cron" target="_blank" rel="noopener" style="color:#7dd3fc;">Cron di chicohaager</a>.
-      </p>
-
-      <div id="cron-container" style="display:none; margin-top:16px;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:0.88rem; color:var(--muted);">Script pronto da incollare nel Cron di ZimaOS (avvio in background: il Cron ritorna subito e non interrompe il backup; l'esito reale è nel report in 4. Report):</span>
-          <button class="btn btn-sm" onclick="copyCron()">Copia Comando</button>
-        </div>
-        <div class="cron-box" id="cron-text"></div>
-      </div>
-
-      <div id="json-container" style="display:none; margin-top:16px;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:0.88rem; color:var(--muted);">JSON per <b>Import</b> nell'app Cron (prima verifica se l'Import aggiunge o sostituisce i task):</span>
-          <button class="btn btn-sm btn-success" onclick="downloadJson()">Scarica JSON</button>
-        </div>
-        <div class="cron-box" id="json-text" style="color:#a5f3fc; white-space:pre-wrap;"></div>
       </div>
     </div>
-
   </div>
 
   <!-- TAB 3: STATO DISCHI -->
@@ -962,6 +1052,16 @@ let containerTimer = null;
 let homeDockerTimer = null;
 let homeDkSupportCollapsed = false;
 let gpuHistory = [];
+let backupJobs = [];
+let backupJobsTimer = null;
+let backupWizardJobId = "";
+let backupWizardMode = "backup";
+let backupDestDisks = [];
+let backupSelectedDestDisk = "";
+let backupSubpathTouched = false;
+let backupPickerCurrent = "";
+let backupSourceStatsTimer = null;
+let backupSourceStatsSeq = 0;
 
 let nightlyTimer = null;
 let statusTimer = null;
@@ -1306,6 +1406,8 @@ function showTab(name, el) {
   containerTimer = null;
   clearInterval(reportListTimer);
   reportListTimer = null;
+  clearInterval(backupJobsTimer);
+  backupJobsTimer = null;
   stopReportProgress();
   stopHomeDockerPolling();
 
@@ -1326,6 +1428,10 @@ function showTab(name, el) {
     loadSmartStatus();
     loadDiskIo();
     diskIoTimer = setInterval(loadDiskIo, 1000);
+  }
+  else if (name === "backup") {
+    loadBackupJobs();
+    backupJobsTimer = setInterval(loadBackupJobs, 4000);
   }
   else if (name === "reports") {
     loadReports();
@@ -2071,7 +2177,7 @@ function openReport(f) {
   });
 }
 function loadReports(quiet) {
-  api("/api/reports", {cache: "no-store"}).then(data => {
+  return api("/api/reports", {cache: "no-store"}).then(data => {
     const box = document.getElementById("report-buttons");
     box.innerHTML = "";
     const items = data.items || (data.files || []).map(name => ({ name: name, status: "unknown" }));
@@ -2127,6 +2233,444 @@ function loadReports(quiet) {
       openReport(currentReport);
     }
   });
+}
+
+const BACKUP_MODE_LABEL = { backup: "Backup", sync: "Sincronizza", move: "Sposta" };
+const BACKUP_STATUS_LABEL = { ok: "Completato", error: "Errore", running: "In corso", never: "Mai eseguito" };
+const BACKUP_DAYS_LABEL = { mon: "Lun", tue: "Mar", wed: "Mer", thu: "Gio", fri: "Ven", sat: "Sab", sun: "Dom" };
+const BACKUP_JS_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+function formatBackupBytes(size) {
+  let value = Number(size) || 0;
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+  return (unit === 0 ? value.toFixed(0) : value.toFixed(1)) + " " + units[unit];
+}
+
+function backupScheduleLabel(job) {
+  if (!job || job.schedule_type === "manual") return "Solo manuale";
+  const time = job.schedule_time || "03:00";
+  if (job.schedule_type === "weekly") {
+    const days = (job.schedule_days || []).map(d => BACKUP_DAYS_LABEL[d] || d).join(", ") || "nessun giorno";
+    return "Ogni settimana (" + days + ") alle " + time;
+  }
+  return "Ogni giorno alle " + time;
+}
+
+function backupStatusInfo(job) {
+  const status = job.status || job.last_status || "never";
+  const label = BACKUP_STATUS_LABEL[status] || status;
+  const dotClass = status === "ok" ? "ok" : (status === "error" ? "error" : (status === "running" ? "running" : ""));
+  return { status, label, dotClass };
+}
+
+function loadBackupJobs() {
+  const box = document.getElementById("backup-jobs-list");
+  if (!box) return;
+  api("/api/backups/jobs", {cache: "no-store"}).then(data => {
+    backupJobs = data.jobs || [];
+    renderBackupJobs();
+  }).catch(error => {
+    if (!backupJobs.length) {
+      box.innerHTML = '<div class="backup-empty"><p>Errore nel caricamento dei backup: ' + escapeHtml(error.message || error) + '</p></div>';
+    }
+  });
+}
+
+function renderBackupJobs() {
+  const box = document.getElementById("backup-jobs-list");
+  if (!box) return;
+  if (!backupJobs.length) {
+    box.innerHTML = '<div class="backup-empty"><p>Nessun backup configurato. Crea il primo job per proteggere i tuoi dati.</p><button class="btn btn-success" onclick="openBackupWizard()">+ Nuovo Backup</button></div>';
+    return;
+  }
+  box.innerHTML = backupJobs.map(job => {
+    const st = backupStatusInfo(job);
+    const mode = job.mode || "backup";
+    const modeLabel = BACKUP_MODE_LABEL[mode] || mode;
+    const dbBadge = job.pre_backup_db && job.pre_backup_db.enabled ? '<span class="backup-badge db">DB</span>' : "";
+    const id = escapeHtml(job.id);
+    const slug = escapeHtml(job.report_slug);
+    const lastRun = job.last_run ? escapeHtml(job.last_run) : "Mai";
+    const dest = job.dest_path || ((job.dest_disk || "") + "/" + (job.dest_subpath || ""));
+    return `<div class="backup-job-card">
+      <div class="backup-job-top">
+        <div class="backup-job-title">
+          <strong>${escapeHtml(job.name)}</strong>
+          <span class="backup-badge ${escapeHtml(mode)}">${escapeHtml(modeLabel)}</span>
+          ${dbBadge}
+        </div>
+        <label class="backup-toggle" title="Attiva o disattiva la pianificazione automatica">
+          <input type="checkbox" ${job.enabled ? "checked" : ""} onchange="toggleBackupJob('${id}', this.checked)" ${st.status === "running" ? "disabled" : ""}>
+          ${job.enabled ? "Attivo" : "Disattivato"}
+        </label>
+      </div>
+      <div class="backup-job-path">${escapeHtml(job.source_path)} <span>&#8594;</span> ${escapeHtml(dest)}</div>
+      <div class="backup-job-meta">
+        <span>${escapeHtml(backupScheduleLabel(job))}</span>
+        <span><span class="backup-status-dot ${st.dotClass}"></span>${escapeHtml(st.label)} &middot; ultima esecuzione: ${lastRun}</span>
+      </div>
+      <div class="backup-job-actions">
+        <button class="btn btn-sm btn-success" onclick="runBackupJob('${id}')" ${job.running ? "disabled" : ""}>${job.running ? "In corso..." : "Esegui ora"}</button>
+        <button class="btn btn-sm btn-outline" onclick="openJobReport('${slug}')" title="Apri il report nella scheda 4. Report">Report</button>
+        <button class="btn btn-sm btn-outline" onclick="editBackupJob('${id}')">Modifica</button>
+        <button class="btn btn-sm btn-danger" onclick="deleteBackupJob('${id}')">Elimina</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function backupPayloadFromJob(job) {
+  return {
+    name: job.name || "",
+    enabled: !!job.enabled,
+    mode: job.mode || "backup",
+    source_path: job.source_path || "",
+    dest_disk: job.dest_disk || "",
+    dest_subpath: job.dest_subpath || "",
+    report_slug: job.report_slug || "",
+    schedule_type: job.schedule_type || "daily",
+    schedule_time: job.schedule_time || "03:00",
+    schedule_days: job.schedule_days || [],
+    exclude_patterns: job.exclude_patterns || [],
+    pre_backup_db: job.pre_backup_db || { enabled: false, container_name: "", db_user: "", db_dest_subpath: "", retention_days: 7 },
+  };
+}
+
+function openBackupWizard(job) {
+  const editing = !!job;
+  backupWizardJobId = editing ? job.id : "";
+  document.getElementById("backup-wizard-title").innerText = editing ? "Modifica Backup" : "Nuovo Backup";
+  document.getElementById("backup-list-view").style.display = "none";
+  document.getElementById("backup-wizard-view").style.display = "block";
+  selectBackupMode(editing ? (job.mode || "backup") : "backup");
+  document.getElementById("backup-source-path").value = editing ? (job.source_path || "") : "";
+  document.getElementById("backup-dest-subpath").value = editing ? (job.dest_subpath || "") : "";
+  document.getElementById("backup-name").value = editing ? (job.name || "") : "";
+  document.getElementById("backup-schedule-type").value = editing ? (job.schedule_type || "daily") : "daily";
+  document.getElementById("backup-schedule-time").value = editing ? (job.schedule_time || "03:00") : "03:00";
+  const days = new Set(editing ? (job.schedule_days || []) : ["sun"]);
+  document.querySelectorAll("#backup-days-wrap input[type=checkbox]").forEach(cb => { cb.checked = days.has(cb.value); });
+  document.getElementById("backup-excludes").value = editing ? (job.exclude_patterns || []).join("\n") : "";
+  const db = editing ? (job.pre_backup_db || {}) : {};
+  document.getElementById("backup-db-enabled").checked = !!db.enabled;
+  document.getElementById("backup-db-container").value = db.container_name || "";
+  document.getElementById("backup-db-user").value = db.db_user || "";
+  document.getElementById("backup-db-subpath").value = db.db_dest_subpath || "";
+  document.getElementById("backup-db-retention").value = db.retention_days || 7;
+  backupSubpathTouched = editing && !!document.getElementById("backup-dest-subpath").value;
+  backupSelectedDestDisk = editing ? (job.dest_disk || "") : "";
+  updateBackupScheduleFields();
+  updateBackupDbFields();
+  loadBackupDestDisks();
+  updateBackupSourcePill();
+}
+
+function closeBackupWizard() {
+  document.getElementById("backup-wizard-view").style.display = "none";
+  document.getElementById("backup-list-view").style.display = "block";
+  closeFolderPicker();
+  loadBackupJobs();
+}
+
+function editBackupJob(id) {
+  const job = backupJobs.find(j => j.id === id);
+  if (job) openBackupWizard(job);
+}
+
+function selectBackupMode(mode) {
+  backupWizardMode = ["backup", "sync", "move"].includes(mode) ? mode : "backup";
+  document.querySelectorAll(".mode-box[data-bmode]").forEach(el => {
+    el.classList.toggle("selected", el.dataset.bmode === backupWizardMode);
+  });
+}
+
+function loadBackupDestDisks() {
+  const box = document.getElementById("backup-dest-disks");
+  if (box) box.innerHTML = '<span class="smart-note">Rilevamento dischi...</span>';
+  api("/api/disks", {cache: "no-store"}).then(data => {
+    backupDestDisks = [...(data.local_disks || data.disks || []), ...(data.cloud_disks || [])];
+    renderBackupDestDisks();
+  }).catch(error => {
+    if (box) box.innerHTML = '<span class="smart-note">Errore nel rilevamento dischi: ' + escapeHtml(error.message || error) + '</span>';
+  });
+}
+
+function renderBackupDestDisks() {
+  const box = document.getElementById("backup-dest-disks");
+  if (!box) return;
+  if (!backupDestDisks.length) {
+    box.innerHTML = '<span class="smart-note">Nessun disco o volume montato disponibile.</span>';
+    return;
+  }
+  box.innerHTML = backupDestDisks.map(d => {
+    const kind = d.category === "network" ? "Cloud" : ((d.path === "/DATA" || d.category === "system") ? "Sistema" : "USB");
+    const selected = d.path === backupSelectedDestDisk ? " selected" : "";
+    const label = d.label || d.path;
+    return `<div class="backup-disk-card${selected}" data-path="${escapeHtml(d.path)}" onclick="selectBackupDestDisk(this.dataset.path)">
+      <div class="backup-disk-top">
+        <span class="backup-disk-name" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
+        <span class="backup-badge">${escapeHtml(kind)}</span>
+      </div>
+      <div class="backup-disk-path">${escapeHtml(d.path)}</div>
+      <div class="backup-disk-free">${escapeHtml(d.avail)} liberi su ${escapeHtml(d.size)}</div>
+    </div>`;
+  }).join("");
+}
+
+function selectBackupDestDisk(path) {
+  backupSelectedDestDisk = path || "";
+  renderBackupDestDisks();
+  autoFillBackupSubpath();
+}
+
+function backupSourceBase() {
+  const raw = (document.getElementById("backup-source-path").value || "").trim().replace(/\/+$/, "");
+  const parts = raw.split("/").filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : "";
+}
+
+function autoFillBackupSubpath() {
+  if (backupSubpathTouched) return;
+  const input = document.getElementById("backup-dest-subpath");
+  const base = backupSourceBase();
+  if (base) input.value = "Backup/" + base;
+}
+
+function onBackupSourceTyped() {
+  autoFillBackupSubpath();
+  updateBackupSourcePill();
+}
+
+function updateBackupSourcePill() {
+  const path = (document.getElementById("backup-source-path").value || "").trim();
+  const pill = document.getElementById("backup-source-pill");
+  if (!pill) return;
+  clearTimeout(backupSourceStatsTimer);
+  if (!path) {
+    pill.innerText = "Nessuna cartella selezionata";
+    return;
+  }
+  pill.innerText = path + " \u00b7 stima in corso...";
+  const seq = ++backupSourceStatsSeq;
+  backupSourceStatsTimer = setTimeout(() => {
+    api("/api/backups/folder-stats?path=" + encodeURIComponent(path), {cache: "no-store"}).then(d => {
+      if (seq !== backupSourceStatsSeq) return;
+      if (!d.ok) {
+        pill.innerText = path + " \u00b7 " + (d.error || "statistiche non disponibili");
+        return;
+      }
+      const prefix = d.exact ? "" : "\u2265 ";
+      pill.innerText = `${d.path || path} \u00b7 ${prefix}${Number(d.files || 0).toLocaleString("it-IT")} file \u00b7 ${prefix}${formatBackupBytes(d.size)}`;
+    }).catch(() => {
+      if (seq === backupSourceStatsSeq) pill.innerText = path + " \u00b7 statistiche non disponibili";
+    });
+  }, 250);
+}
+
+function openFolderPicker() {
+  document.getElementById("backup-picker-modal").classList.add("open");
+  backupPickerGo("");
+}
+
+function closeFolderPicker() {
+  const modal = document.getElementById("backup-picker-modal");
+  if (modal) modal.classList.remove("open");
+}
+
+function backupPickerGo(path) {
+  api("/api/browse?path=" + encodeURIComponent(path || ""), {cache: "no-store"}).then(data => {
+    backupPickerCurrent = data.current || "";
+    document.getElementById("backup-picker-current").innerText = backupPickerCurrent || "Dischi";
+    const list = document.getElementById("backup-picker-list");
+    list.innerHTML = "";
+    const addRow = (text, info, onClick, extraStyle) => {
+      const row = document.createElement("div");
+      row.className = "browser-item";
+      const name = document.createElement("span");
+      name.textContent = text;
+      const meta = document.createElement("span");
+      meta.style.cssText = "color:#94a3b8;font-size:0.82rem;";
+      meta.textContent = info || "";
+      row.append(name, meta);
+      if (extraStyle) row.style.cssText = extraStyle;
+      if (onClick) row.onclick = onClick;
+      list.appendChild(row);
+    };
+    if (data.parent !== null && data.parent !== undefined) {
+      addRow(".. (Cartella superiore)", "", () => backupPickerGo(data.parent));
+    }
+    (data.items || []).forEach(item => addRow(item.name, item.info || "", () => backupPickerGo(item.path)));
+    if (data.error) addRow(data.error, "", null, "cursor:default;color:#fca5a5;");
+    else if (!(data.items || []).length && data.parent !== null) addRow("Nessuna sottocartella visibile in questa directory.", "", null, "cursor:default;color:var(--muted);");
+  }).catch(error => {
+    const list = document.getElementById("backup-picker-list");
+    list.innerHTML = "";
+    const row = document.createElement("div");
+    row.className = "browser-item";
+    row.style.cssText = "cursor:default;color:#fca5a5;";
+    row.textContent = "Errore nel leggere le cartelle: " + (error.message || error);
+    list.appendChild(row);
+  });
+}
+
+function confirmFolderPicker() {
+  if (!backupPickerCurrent) {
+    alert("Apri un disco o una cartella e poi premi Scegli questa cartella.");
+    return;
+  }
+  document.getElementById("backup-source-path").value = backupPickerCurrent;
+  closeFolderPicker();
+  onBackupSourceTyped();
+}
+
+function updateBackupScheduleFields() {
+  const type = document.getElementById("backup-schedule-type").value;
+  document.getElementById("backup-time-wrap").style.display = type === "manual" ? "none" : "";
+  document.getElementById("backup-days-wrap").style.display = type === "weekly" ? "flex" : "none";
+  updateBackupSchedulePreview();
+}
+
+function computeBackupNextRuns(type, timeStr, days, count) {
+  if (type === "manual") return [];
+  const parts = String(timeStr || "03:00").split(":");
+  const hh = parseInt(parts[0], 10);
+  const mm = parseInt(parts[1] || "0", 10);
+  const maxCount = count || 3;
+  if (isNaN(hh) || isNaN(mm)) return [];
+  const allowed = new Set(type === "daily" ? [0, 1, 2, 3, 4, 5, 6] : (days || []).map(code => BACKUP_JS_DAYS.indexOf(code)).filter(x => x >= 0));
+  if (!allowed.size) return [];
+  const now = new Date();
+  const out = [];
+  for (let i = 0; i < 400 && out.length < maxCount; i++) {
+    const cand = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, hh, mm, 0, 0);
+    if (!allowed.has(cand.getDay()) || cand.getTime() <= now.getTime()) continue;
+    const dd = String(cand.getDate()).padStart(2, "0");
+    const mo = String(cand.getMonth() + 1).padStart(2, "0");
+    out.push(`${dd}/${mo}/${cand.getFullYear()} ${String(cand.getHours()).padStart(2, "0")}:${String(cand.getMinutes()).padStart(2, "0")}`);
+  }
+  return out;
+}
+
+function updateBackupSchedulePreview() {
+  const box = document.getElementById("backup-next-runs");
+  if (!box) return;
+  const type = document.getElementById("backup-schedule-type").value;
+  const time = document.getElementById("backup-schedule-time").value || "03:00";
+  const days = [...document.querySelectorAll("#backup-days-wrap input:checked")].map(cb => cb.value);
+  const runs = computeBackupNextRuns(type, time, days, 3);
+  if (type === "manual") {
+    box.innerText = "Solo manuale: nessuna esecuzione automatica.";
+  } else if (runs.length) {
+    box.innerText = "Prossime esecuzioni: " + runs.join(" \u00b7 ");
+  } else {
+    box.innerText = "Seleziona almeno un giorno e un orario valido.";
+  }
+}
+
+function updateBackupDbFields() {
+  const enabled = document.getElementById("backup-db-enabled").checked;
+  const fields = document.getElementById("backup-db-fields");
+  if (fields) fields.style.display = enabled ? "flex" : "none";
+  if (enabled) {
+    if (!document.getElementById("backup-db-user").value.trim()) document.getElementById("backup-db-user").value = "postgres";
+    if (!document.getElementById("backup-db-retention").value) document.getElementById("backup-db-retention").value = 7;
+  }
+}
+
+function saveBackupJob() {
+  const sourcePath = (document.getElementById("backup-source-path").value || "").trim();
+  const destDisk = backupSelectedDestDisk;
+  if (!sourcePath) return alert("Seleziona la cartella di origine.");
+  if (!destDisk) return alert("Seleziona il disco di destinazione.");
+  const type = document.getElementById("backup-schedule-type").value;
+  const days = [...document.querySelectorAll("#backup-days-wrap input:checked")].map(cb => cb.value);
+  if (type === "weekly" && !days.length) return alert("Seleziona almeno un giorno per la pianificazione settimanale.");
+  const editing = backupWizardJobId ? backupJobs.find(j => j.id === backupWizardJobId) : null;
+  const dbEnabled = document.getElementById("backup-db-enabled").checked;
+  const payload = {
+    name: (document.getElementById("backup-name").value || "").trim(),
+    enabled: editing ? !!editing.enabled : true,
+    mode: backupWizardMode,
+    source_path: sourcePath,
+    dest_disk: destDisk,
+    dest_subpath: (document.getElementById("backup-dest-subpath").value || "").trim(),
+    schedule_type: type,
+    schedule_time: document.getElementById("backup-schedule-time").value || "03:00",
+    schedule_days: days,
+    exclude_patterns: (document.getElementById("backup-excludes").value || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean),
+    pre_backup_db: {
+      enabled: dbEnabled,
+      container_name: (document.getElementById("backup-db-container").value || "").trim(),
+      db_user: (document.getElementById("backup-db-user").value || "").trim(),
+      db_dest_subpath: (document.getElementById("backup-db-subpath").value || "").trim(),
+      retention_days: parseInt(document.getElementById("backup-db-retention").value, 10) || 7,
+    },
+  };
+  if (editing && editing.report_slug) payload.report_slug = editing.report_slug;
+  const url = backupWizardJobId ? "/api/backups/jobs/" + encodeURIComponent(backupWizardJobId) : "/api/backups/jobs";
+  const method = backupWizardJobId ? "PUT" : "POST";
+  fetch(url, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)})
+    .then(r => r.json().then(d => ({ok: r.ok, data: d})))
+    .then(({ok, data}) => {
+      if (!data || !data.ok) return alert((data && (data.error || (data.errors || []).join("\n"))) || "Salvataggio non riuscito.");
+      closeBackupWizard();
+    })
+    .catch(e => alert("Errore: " + (e.message || e)));
+}
+
+function runBackupJob(id) {
+  fetch("/api/backups/jobs/" + encodeURIComponent(id) + "/run", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"})
+    .then(r => r.json().then(d => ({status: r.status, data: d})))
+    .then(({data}) => {
+      if (!data || !data.ok) alert((data && data.error) || "Avvio non riuscito.");
+      loadBackupJobs();
+    })
+    .catch(e => alert("Errore: " + (e.message || e)));
+}
+
+function toggleBackupJob(id, enabled) {
+  const job = backupJobs.find(j => j.id === id);
+  if (!job) return;
+  const payload = backupPayloadFromJob(job);
+  payload.enabled = !!enabled;
+  api("/api/backups/jobs/" + encodeURIComponent(id), {
+    method: "PUT",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(payload),
+  }).then(data => {
+    if (!data.ok) alert(data.error || "Modifica non riuscita.");
+    loadBackupJobs();
+  }).catch(e => { alert("Errore: " + (e.message || e)); loadBackupJobs(); });
+}
+
+function deleteBackupJob(id) {
+  const job = backupJobs.find(j => j.id === id);
+  if (!confirm("Eliminare il backup \"" + (job ? job.name : id) + "\"? I file gia' copiati non vengono toccati.")) return;
+  fetch("/api/backups/jobs/" + encodeURIComponent(id), {method: "DELETE"})
+    .then(r => r.json().then(d => ({ok: r.ok, data: d})))
+    .then(({data}) => {
+      if (!data || !data.ok) alert((data && data.error) || "Eliminazione non riuscita.");
+      loadBackupJobs();
+    })
+    .catch(e => alert("Errore: " + (e.message || e)));
+}
+
+function openJobReport(slug) {
+  const fname = "report_" + slug + ".txt";
+  const tab = [...document.querySelectorAll(".tabs .tab")].find(t => (t.getAttribute("onclick") || "").includes("showTab('reports'"));
+  if (!tab) return;
+  showTab("reports", tab);
+  setTimeout(() => {
+    if (reportItems.some(i => i.name === fname)) {
+      openReport(fname);
+      return;
+    }
+    Promise.resolve(loadReports()).then(() => {
+      if (reportItems.some(i => i.name === fname)) openReport(fname);
+    });
+  }, 200);
 }
 
 let trashCardErrors = {};
@@ -2720,9 +3264,6 @@ window.onload = function() {
   if (statusTimer) clearInterval(statusTimer);
   statusTimer = setInterval(refreshAppStatus, 2000);
   initDuplicateStatus();
-  browse("src", "");
-  browse("dst", "");
-  updateCronFreq();
   pollPowerStatus();
   startHomeDockerPolling();
   loadSetupBackupPath();

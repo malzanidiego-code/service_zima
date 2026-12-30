@@ -1,6 +1,6 @@
-# Service Zima (v1.4.9)
+# Service Zima (v1.5.0)
 
-Pannello di controllo web per ZimaOS (compatibile anche con CasaOS e Docker standard) pensato per la gestione quotidiana del server di casa: telemetria CPU/RAM/GPU/dischi, profili CPU con controllo termico automatico e storico 24H, backup con rsync e cron, scansione notturna dei duplicati, gestione cestini nascosti, SMART, alimentazione, collegamenti Home e rilevamento automatico dei container Docker attivi.
+Pannello di controllo web per ZimaOS (compatibile anche con CasaOS e Docker standard) pensato per la gestione quotidiana del server di casa: telemetria CPU/RAM/GPU/dischi, profili CPU con controllo termico automatico e storico 24H, backup autonomi con rsync e scheduler interno, scansione notturna dei duplicati, gestione cestini nascosti, SMART, alimentazione, collegamenti Home e rilevamento automatico dei container Docker attivi.
 
 L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede librerie Python esterne, database esterni o servizi aggiuntivi oltre al socket Docker (per la telemetria dei container).
 
@@ -11,7 +11,17 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
 <img width="1868" height="810" alt="06_" src="https://github.com/user-attachments/assets/083c6fd5-af76-444e-8184-e8547b1fcc0f" />
 <img width="1862" height="775" alt="07_" src="https://github.com/user-attachments/assets/d66b7f15-ab52-478a-b3f0-983731fbbc61" />
 
-## Novità della v1.4.9
+## Novità della v1.5.0
+
+- **Nuova scheda `2. Crea Backup`**: sostituisce `2. Prepara Script` con un gestore di backup autonomo integrato in service_zima. Lo scheduler interno gira in un thread demone del container, senza dipendere dall'app Cron di ZimaOS né da task esterni. I job sono salvati in `stato/backup_jobs.json` e lo stato dello scheduler in `stato/backup_scheduler_state.json` (scrittura atomica).
+- **Seed iniziale dei job standard** (solo se `stato/backup_jobs.json` non esiste): 4 job pronti — Immich libreria + DB (`report_slug` `immich`, modalità `sync`, pre-backup DB `immich-postgres` utente `postgres` in `Backup/Immich_DB`, retention 7 giorni, ore `02:00`), AppData (`03:00`), Navidrome (`04:00`) e configurazioni YAML app (`/var/lib/casaos/apps`, `06:00`).
+- **UI `I miei Backup (Jobs)`**: elenco con card per ogni job (nome, badge modalità, badge DB, toggle Attivo, origine → destinazione, pianificazione, ultimo esito, azioni Esegui ora / Report / Modifica / Elimina) e wizard Nuovo/Modifica Backup con tipo operazione (`Backup`, `Sincronizza`, `Sposta`), scelta origine tramite modale cartelle (`/api/browse`) con stima rapida di file e dimensione (`/api/backups/folder-stats`), scelta destinazione con card dei dischi rilevati (`/api/disks`) e sottocartella, sezione Avanzate con nome job, pianificazione giornaliera/settimanale/manuale con anteprima delle prossime 3 esecuzioni, esclusioni e pre-backup database Docker.
+- **Esecuzione robusta**: ogni job gira in un thread daemon senza timeout, con lock atomico per job in `/tmp/zima_backup_job_<id>.lock` e recupero automatico dei lock rimasti orfani dopo un riavvio. Prima di partire verifica i percorsi e i mount (`storage.is_safe_path()` / `is_disk_mounted()`) e blocca `sync` (`--delete`) e `move` su volumi di rete.
+- **Report compatibili con `4. Report`**: formato `report_<slug>.txt` con `INIZIO <OPERAZIONE> (<slug>)` ed `ESITO: COMPLETATO CON SUCCESSO` / `ESITO: ERRORE DURANTE L OPERAZIONE`; `report_<slug>.progress` con riga `START` e output rsync `--info=progress2`; nel report finale vengono riportate le ultime 20 righe di `--stats` filtrate. Pre-backup DB opzionale con `docker exec <container> pg_dumpall --clean --if-exists --username=<user> | gzip > file.sql.gz`, `set -o pipefail` e rotazione automatica dei dump più vecchi di `retention_days`.
+- **Nuove API**: `GET/POST /api/backups/jobs`, `PUT/DELETE /api/backups/jobs/<id>`, `POST /api/backups/jobs/<id>/run` (409 se il job è già in esecuzione) e `GET /api/backups/folder-stats?path=...` (si ferma a circa 20.000 file o 1,5 secondi, restituendo `exact:false` e quindi `≥ 20000 file · 44.7 GiB`).
+- **File e test**: nuovo modulo `backup_manager.py` (persistenza job e scheduler, validazione, prossime esecuzioni, comando rsync/pg_dumpall, lock, worker e statistiche cartella) e nuova suite `test_service_zima_backup_manager.py`; suite completa 89 test.
+
+### Novità della v1.4.9
 
 - **Hardening sicurezza**: escaping sicuro del JSON incorporato nella pagina (`<`, `>`, `&`, U+2028/U+2029), sanitizzazione dei nomi cartella nei comandi Cron, controllo CSRF con confronto esatto di `Origin` e `Host`, timeout di 30 secondi per connessione, header `X-Content-Type-Options: nosniff` e `Cache-Control: no-store`, validazione di `/api/mkdir`, limite di 2 MB nel download delle icone e avviso nei log se `PANEL_PASS` non è impostata.
 - **Affidabilità e concorrenza**: `run_on_host()` restituisce errori controllati se `nsenter` manca o va in timeout; cache Docker/WUD e stato globale di CPU/I/O protetti da lock; `storage.is_safe_path()` legge `/proc/self/mountinfo` una sola volta per chiamata.
@@ -47,7 +57,7 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
 
 ### Metodo A - Importa Docker Compose su ZimaOS (consigliato)
 
-1. Copia la cartella della repository (o almeno `docker-compose.yml`, `app.py`, `storage.py`, `maintenance.py`, `czkawka_parser.py`, `requirements.txt` e la sottocartella `templates/`) in `/DATA/AppData/service_zima` sull'host ZimaOS.
+1. Copia la cartella della repository (o almeno `docker-compose.yml`, `app.py`, `backup_manager.py`, `storage.py`, `maintenance.py`, `czkawka_parser.py`, `requirements.txt` e la sottocartella `templates/`) in `/DATA/AppData/service_zima` sull'host ZimaOS.
    ```bash
    sudo mkdir -p /DATA/AppData/service_zima
    # copiare qui i file della repository, mantenendo templates/index.html
@@ -66,7 +76,7 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
    Se `.env` non esiste il pannello funziona ma **senza autenticazione**: impostare `PANEL_PASS` prima di esporlo in rete.
 3. Apri ZimaOS -> **App / Docker** -> **Importa** -> **Docker Compose**, incolla il contenuto di `docker-compose.yml` (oppure carica il file) e conferma.
 4. Attendi il primo avvio: il container installa i pacchetti di sistema, verifica/installa Czkawka CLI 12.0.2 con checksum, crea automaticamente `stato/`, `stato/icons/`, `icone/` e `integrato_cache/` e avvia `app.py`.
-5. Apri `http://<IP-del-server>:8095/` (es. `http://192.168.1.132:8095/`), accedi con `PANEL_USER` / `PANEL_PASS` se hai creato `.env`, e verifica che la barra superiore mostri **v1.4.9**.
+5. Apri `http://<IP-del-server>:8095/` (es. `http://192.168.1.132:8095/`), accedi con `PANEL_USER` / `PANEL_PASS` se hai creato `.env`, e verifica che la barra superiore mostri **v1.5.0**.
 
 ### Metodo B - Clonazione o download da GitHub in `/DATA/AppData/service_zima`
 
@@ -155,6 +165,8 @@ All'avvio l'app crea automaticamente le cartelle necessarie e usa valori di defa
 | `stato/docker_groups.json` | al primo salvataggio | Override manuali gruppi Docker Home |
 | `stato/storico_profili_cpu.log` | in append | Storico cambi profilo CPU (widget Profili 24H) |
 | `stato/nightly_scan*.json` | al primo uso | Configurazione, storico e stato scansione notturna |
+| `stato/backup_jobs.json` | al primo accesso/uso | Job del gestore `2. Crea Backup` (seed iniziale di 4 job standard se assente) |
+| `stato/backup_scheduler_state.json` | al primo uso | Ultima esecuzione pianificata per ogni job (scheduler interno) |
 | `icone/` | automatico | Icone scaricate da `/api/fetch-icon` |
 | `integrato_cache/` | automatico | Cache SQLite degli hash per i duplicati |
 | `tools/czkawka_cli` | dal compose | Binario Czkawka CLI 12.0.2 (non versionato) |
@@ -187,6 +199,7 @@ Il regolatore controlla la temperatura ogni 3 secondi. Un cambio di fascia appli
 ```text
 service_zima/
 ├── app.py                               # Server HTTP, API REST, Home/Docker, profili CPU, duplicati, backup
+├── backup_manager.py                    # Gestore backup autonomo: job, scheduler interno, rsync, pg_dumpall, lock
 ├── storage.py                           # Rilevamento volumi dinamici, cestini standard, percorsi sicuri
 ├── maintenance.py                       # Scansione/svuotamento cestini, progresso report
 ├── czkawka_parser.py                    # Parser JSON di Czkawka CLI
@@ -197,7 +210,8 @@ service_zima/
 ├── .gitignore                           # Esclude stato/, icone/, cache, .env, log, sqlite, smoke
 ├── README.md                            # Questo documento
 ├── NOTE_REVISIONE.md                    # Storico dettagliato delle revisioni
-└── test_service_zima_*.py               # Suite di test automatici (unittest, 69 test)
+└── test_service_zima_*.py               # Suite di test automatici (unittest, 89 test)
+    ├── test_service_zima_backup_manager.py       # Gestore backup: CRUD, scheduler, rsync/pg_dumpall, lock, API
     ├── test_service_zima_cpu_percent.py          # Percentuale CPU Docker per container
     ├── test_service_zima_docker_groups.py        # Gruppi Home, override JSON, endpoint /api/home/docker/group
     ├── test_service_zima_docker_memory.py        # RAM netta Docker, SSH Home, endpoint HTTP
@@ -237,6 +251,10 @@ I test non richiedono Docker, ZimaOS o file di stato preesistenti: possono esser
 - `GET /api/trash/scan`, `POST /api/trash/empty` - scansione e svuotamento cestini standard
 - `GET /api/duplicates/status`, `POST /api/duplicates/start|cancel|action` - scansione duplicati e azioni
 - `GET /api/reports`, `GET /api/report_progress`, `GET /api/status` - report backup e stato del pannello
+- `GET|POST /api/backups/jobs` - elenco job di backup (`2. Crea Backup`) e creazione nuovo job
+- `PUT|DELETE /api/backups/jobs/<id>` - modifica (incluso toggle Attivo) ed eliminazione job
+- `POST /api/backups/jobs/<id>/run` - avvio immediato del job in background (`409` se già in esecuzione)
+- `GET /api/backups/folder-stats?path=...` - stima rapida di file e dimensione della cartella origine
 - `GET /api/setup_info` - percorso di backup predefinito (primo disco esterno in `/media` + `/Backup`, fallback `/media/Backup`) e percorsi rilevati
 - `POST /api/setup_action` - azioni del Kit Post-Installazione (`backup_path` configurabile per `restore_env`)
 
@@ -244,7 +262,7 @@ I test non richiedono Docker, ZimaOS o file di stato preesistenti: possono esser
 
 Il container gira con `privileged: true` e monta `/var/run/docker.sock`, `/sys`, `/DATA` e `/media` per poter leggere sensori, dischi e container e per eseguire rsync/smartctl/azioni sull'host: installalo solo su una rete fidata e imposta sempre `PANEL_PASS` nel file `.env` (se manca, all'avvio viene stampato un avviso nei log).
 
-- Le richieste `POST` sono rifiutate se l'header `Origin` non coincide esattamente con l'`Host` della richiesta.
+- Le richieste `POST`, `PUT` e `DELETE` sono rifiutate se l'header `Origin` non coincide esattamente con l'`Host` della richiesta.
 - I dati della Home sono incorporati nella pagina con escaping sicuro per `<script>` e i nomi cartella usati negli script Cron vengono sanitizzati.
 - Il server HTTP applica un timeout di 30 secondi per connessione e limita download icone e body `POST`.
 
