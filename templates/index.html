@@ -481,6 +481,7 @@
   .backup-job-info { flex:1 1 320px; min-width:0; display:flex; flex-direction:column; gap:8px; }
   .backup-report-panel {
     width: 100%;
+    min-height: 76px;
     background: #0b1120;
     border: 1px solid #1e293b;
     border-radius: 10px;
@@ -521,6 +522,7 @@
     display: flex;
     flex-direction: column;
     gap: 3px;
+    min-width: 0;
   }
   .backup-metric-label {
     font-size: 11px;
@@ -532,6 +534,9 @@
     font-size: 14px;
     font-weight: 600;
     color: #f1f5f9;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .backup-job-actions {
     display: flex;
@@ -2422,24 +2427,24 @@ function backupFormatSpeed(value) {
 }
 
 function backupProgressHtml(p) {
+  const PLACEHOLDER = "--:--:--";
   const hasData = !!(p && p.available !== false);
   const hasPct = hasData && p.percent !== null && p.percent !== undefined;
+  const hasCopied = hasData && p.copied !== null && p.copied !== undefined;
   const pct = hasPct ? Math.max(0, Math.min(100, Number(p.percent))) : 0;
-  const copied = hasData ? formatDuplicateSize(p.copied) : "—";
-  const total = hasData && p.total ? "~" + formatDuplicateSize(p.total) : "—";
-  const pctText = hasPct ? pct + "%" : "—";
-  const speed = hasData && p.speed ? backupFormatSpeed(p.speed) : "—";
-  const eta = hasData && p.eta ? p.eta : "—";
-  let note = "";
-  if (!hasData) note = '<div class="backup-report-empty">Nessun dato di avanzamento: file .progress assente.</div>';
-  else if (p.fresh === false) note = '<div class="backup-report-empty">Ultimo aggiornamento non recente.</div>';
+  const copied = hasCopied ? formatDuplicateSize(p.copied) : PLACEHOLDER;
+  const total = hasData && p.total ? "~" + formatDuplicateSize(p.total) : PLACEHOLDER;
+  const copiedText = (!hasCopied && total === PLACEHOLDER) ? PLACEHOLDER : copied + " / " + total;
+  const pctText = hasPct ? pct + "%" : PLACEHOLDER;
+  const speed = hasData && p.speed ? backupFormatSpeed(p.speed) : PLACEHOLDER;
+  const eta = hasData && p.eta ? String(p.eta).replace(/[\r\n]+/g, " ").trim() || PLACEHOLDER : PLACEHOLDER;
   return `<div class="backup-progress-track"><div class="backup-progress-fill" style="width: ${pct}%"></div></div>
     <div class="backup-metrics-grid">
-      <div class="backup-metric-item"><span class="backup-metric-label">Copiati</span><span class="backup-metric-value">${escapeHtml(copied)} / ${escapeHtml(total)}</span></div>
+      <div class="backup-metric-item"><span class="backup-metric-label">Copiati</span><span class="backup-metric-value">${escapeHtml(copiedText)}</span></div>
       <div class="backup-metric-item"><span class="backup-metric-label">Avanzamento</span><span class="backup-metric-value">${escapeHtml(pctText)}</span></div>
       <div class="backup-metric-item"><span class="backup-metric-label">Velocità</span><span class="backup-metric-value">${escapeHtml(speed)}</span></div>
       <div class="backup-metric-item"><span class="backup-metric-label">Mancano</span><span class="backup-metric-value">${escapeHtml(eta)}</span></div>
-    </div>${note}`;
+    </div>`;
 }
 
 function backupReportSummaryHtml(job) {
