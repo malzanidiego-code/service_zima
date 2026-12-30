@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Modulo backup_manager.py per service_zima (v1.5.2).
+Modulo backup_manager.py per service_zima (v1.5.4).
 
 Gestore di backup autonomo basato su rsync (file sempre in chiaro):
 - persistenza dei job in stato/backup_jobs.json
@@ -468,134 +468,15 @@ def _normalize_existing_job(item):
 
 
 # ---------------------------------------------------------------------------
-# Seed job standard
-# ---------------------------------------------------------------------------
-
-def parse_backup_base(backup_path):
-    """Scompone il percorso base backup in (disco, sottocartella base)."""
-    text = str(backup_path or "/media/Backup").strip().replace("\\", "/")
-    if not text.startswith("/"):
-        text = "/" + text
-    norm = posixpath.normpath(text)
-    parts = [p for p in norm.split("/") if p]
-    if not parts:
-        return "/media", "Backup"
-    if len(parts) == 1:
-        return "/" + parts[0], "Backup"
-    if parts[0] == "media":
-        if len(parts) >= 3:
-            return "/media/" + parts[1], "/".join(parts[2:])
-        if len(parts) == 2 and parts[1] != "Backup":
-            return "/media/" + parts[1], "Backup"
-        # Fallback /media/Backup: usa il primo disco esterno disponibile se presente.
-        try:
-            for volume in storage.discover_volumes():
-                path = str(volume.get("path") or "").rstrip("/")
-                if (volume.get("category") == "external"
-                        and path.startswith("/media/")
-                        and "/" not in path[len("/media/"):]):
-                    return path, "Backup"
-        except Exception:
-            pass
-        return "/media/Backup", "Backup"
-    return "/" + parts[0], "/".join(parts[1:])
-
-
-def build_default_jobs(backup_path=None):
-    if not backup_path and callable(_CONFIG.get("default_backup_path_fn")):
-        try:
-            backup_path = _CONFIG["default_backup_path_fn"]()
-        except Exception:
-            backup_path = None
-    disk, base = parse_backup_base(backup_path)
-
-    def sub(name):
-        return posixpath.join(base, name) if base else name
-
-    def enabled_for(source):
-        return bool(source and os.path.isdir(source) and disk and os.path.isdir(disk))
-
-    specs = [
-        {
-            "name": "Backup Immich (Libreria + DB)",
-            "mode": "sync",
-            "source_path": "/DATA/Gallery/immich/library",
-            "dest_subpath": sub("Immich_Library"),
-            "report_slug": "immich",
-            "schedule_type": "daily",
-            "schedule_time": "02:00",
-            "schedule_days": [],
-            "exclude_patterns": [],
-            "pre_backup_db": {
-                "enabled": True,
-                "container_name": "immich-postgres",
-                "db_user": "postgres",
-                "db_dest_subpath": sub("Immich_DB"),
-                "retention_days": 7,
-            },
-        },
-        {
-            "name": "Backup AppData",
-            "mode": "backup",
-            "source_path": "/DATA/AppData",
-            "dest_subpath": sub("AppData"),
-            "report_slug": "AppData",
-            "schedule_type": "daily",
-            "schedule_time": "03:00",
-            "schedule_days": [],
-            "exclude_patterns": [],
-            "pre_backup_db": {"enabled": False},
-        },
-        {
-            "name": "Backup Navidrome",
-            "mode": "backup",
-            "source_path": "/DATA/Media/Music",
-            "dest_subpath": sub("Navidrome"),
-            "report_slug": "navidrome",
-            "schedule_type": "daily",
-            "schedule_time": "04:00",
-            "schedule_days": [],
-            "exclude_patterns": [],
-            "pre_backup_db": {"enabled": False},
-        },
-        {
-            "name": "Backup Config YAML Apps",
-            "mode": "backup",
-            "source_path": "/var/lib/casaos/apps",
-            "dest_subpath": sub("Config_YAML_Apps"),
-            "report_slug": "apps",
-            "schedule_type": "daily",
-            "schedule_time": "06:00",
-            "schedule_days": [],
-            "exclude_patterns": [],
-            "pre_backup_db": {"enabled": False},
-        },
-    ]
-    jobs = []
-    for spec in specs:
-        payload = dict(spec)
-        payload["enabled"] = enabled_for(spec["source_path"])
-        payload["dest_disk"] = disk
-        job, errors = normalize_job_payload(payload)
-        if errors:
-            continue
-        jobs.append(job)
-    return jobs
-
-
-# ---------------------------------------------------------------------------
 # CRUD persistenza
 # ---------------------------------------------------------------------------
 
-def load_jobs(ensure_seed=True):
+def load_jobs():
     with _JOBS_LOCK:
         path = get_jobs_path()
         if not os.path.isfile(path):
-            if not ensure_seed:
-                return []
-            jobs = build_default_jobs()
-            save_jobs(jobs)
-            return jobs
+            # Primo avvio pulito: nessun job pre-popolato.
+            return []
         data = _read_json(path, [])
         if isinstance(data, dict):
             data = data.get("jobs", [])
@@ -688,9 +569,136 @@ def delete_job(job_id):
     return {"ok": True}
 
 
+_EXPORT_JOB_FIELDS = (
+    "name", "enabled", "mode", "source_path", "dest_disk", "dest_subpath",
+    "report_slug", "schedule_type", "schedule_time", "schedule_cron",
+    "schedule_days", "exclude_patterns",
+)
+
+
+def export_jobs():
+    """Restituisce la configurazione dei job senza stati runtime transitori."""
+    exported = []
+    for job in load_jobs():
+        item = {}
+        for key in _EXPORT_JOB_FIELDS:
+            value = job.get(key)
+            if isinstance(value, list):
+                value = list(value)
+            item[key] = value
+        item["pre_backup_db"] = dict(job.get("pre_backup_db") or {})
+        exported.append(item)
+    return exported
+
+
+def import_jobs(payload):
+    """Importa job da un payload JSON (lista o dict con chiave 'jobs'.
+
+    I job con lo stesso `name` (case-insensitive) aggiornano quello esistente
+    mantenendo id e stati; gli altri vengono aggiunti con nuovi id univoci.
+    Ogni job passa dalla stessa validazione di creazione/aggiornamento.
+    """
+    if isinstance(payload, dict):
+        raw_jobs = payload.get("jobs")
+    else:
+        raw_jobs = payload
+    if not isinstance(raw_jobs, list):
+        return {
+            "ok": False,
+            "error": "Formato import non valido: attesa una lista di job.",
+            "imported": 0, "added": 0, "updated": 0, "skipped": 0, "errors": [],
+        }
+    with _JOBS_LOCK:
+        jobs = load_jobs()
+        existing_ids = {j.get("id") for j in jobs}
+        by_name = {}
+        for i, job in enumerate(jobs):
+            key = str(job.get("name") or "").strip().lower()
+            if key and key not in by_name:
+                by_name[key] = i
+        added = 0
+        updated = 0
+        skipped = 0
+        errors = []
+        for index, raw in enumerate(raw_jobs, start=1):
+            if not isinstance(raw, dict):
+                skipped += 1
+                errors.append(f"Job #{index}: payload non valido.")
+                continue
+            raw_name = str(raw.get("name") or "").strip()
+            name_key = raw_name.lower()
+            existing_idx = by_name.get(name_key) if name_key else None
+            if existing_idx is not None:
+                base = jobs[existing_idx]
+                merged = dict(raw)
+                if "enabled" not in merged:
+                    merged["enabled"] = base.get("enabled", False)
+                job, errs = normalize_job_payload(merged, base=base, keep_id=True)
+                if errs:
+                    skipped += 1
+                    errors.append(f"{raw_name}: " + "; ".join(errs))
+                    continue
+                job["id"] = base["id"]
+                job["last_run"] = base.get("last_run")
+                job["last_status"] = base.get("last_status", "never")
+                # Mantiene lo slug univoco rispetto agli altri job.
+                other_slugs = {j.get("report_slug") for i, j in enumerate(jobs) if i != existing_idx}
+                base_slug = base.get("report_slug") or job["report_slug"]
+                if job["report_slug"] in other_slugs or job["report_slug"] == base_slug:
+                    job["report_slug"] = base_slug
+                if job["report_slug"] in other_slugs:
+                    suffix = 2
+                    candidate = f"{base_slug}_{job['id']}"
+                    while candidate in other_slugs:
+                        candidate = f"{base_slug}_{job['id']}_{suffix}"
+                        suffix += 1
+                    job["report_slug"] = candidate
+                jobs[existing_idx] = job
+                updated += 1
+            else:
+                job, errs = normalize_job_payload(raw)
+                if errs:
+                    skipped += 1
+                    errors.append(f"{raw_name or ('Job #' + str(index))}: " + "; ".join(errs))
+                    continue
+                while job["id"] in existing_ids:
+                    job["id"] = uuid.uuid4().hex[:8]
+                existing_ids.add(job["id"])
+                existing_slugs = {j.get("report_slug") for j in jobs}
+                base_slug = job["report_slug"]
+                if job["report_slug"] in existing_slugs:
+                    suffix = 2
+                    candidate = f"{base_slug}_{job['id']}"
+                    while candidate in existing_slugs:
+                        candidate = f"{base_slug}_{job['id']}_{suffix}"
+                        suffix += 1
+                    job["report_slug"] = candidate
+                job["last_status"] = "never"
+                job["last_run"] = None
+                jobs.append(job)
+                if name_key and name_key not in by_name:
+                    by_name[name_key] = len(jobs) - 1
+                added += 1
+        if added or updated:
+            save_jobs(jobs)
+        imported = added + updated
+        result = {
+            "ok": imported > 0 or not raw_jobs,
+            "imported": imported,
+            "added": added,
+            "updated": updated,
+            "skipped": skipped,
+            "errors": errors,
+            "total": len(jobs),
+        }
+        if not result["ok"]:
+            result["error"] = "; ".join(errors) or "Nessun job importato."
+        return result
+
+
 def _update_job_run_state(job_id, status, run_ts=None):
     with _JOBS_LOCK:
-        jobs = load_jobs(ensure_seed=False)
+        jobs = load_jobs()
         for job in jobs:
             if job.get("id") == job_id:
                 job["last_status"] = status

@@ -1,4 +1,4 @@
-# Service Zima (v1.5.3)
+# Service Zima (v1.5.4)
 
 Pannello di controllo web per ZimaOS (compatibile anche con CasaOS e Docker standard) pensato per la gestione quotidiana del server di casa: telemetria CPU/RAM/GPU/dischi, profili CPU con controllo termico automatico e storico 24H, backup autonomi con rsync e scheduler interno, scansione notturna dei duplicati, gestione cestini nascosti, SMART, alimentazione, collegamenti Home e rilevamento automatico dei container Docker attivi.
 
@@ -11,7 +11,14 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
 <img width="1868" height="810" alt="06_" src="https://github.com/user-attachments/assets/083c6fd5-af76-444e-8184-e8547b1fcc0f" />
 <img width="1862" height="775" alt="07_" src="https://github.com/user-attachments/assets/d66b7f15-ab52-478a-b3f0-983731fbbc61" />
 
-## Novità della v1.5.3
+## Novità della v1.5.4
+
+- **Primo avvio pulito senza job pre-popolati**: rimosso il seed automatico dei 4 job hardcodati. Quando `stato/backup_jobs.json` non esiste, `backup_manager.load_jobs()` restituisce `[]` senza scrivere file; i file esistenti restano intatti. La vista `I miei Backup (Jobs)` parte da un riquadro vuoto con invito a cliccare `+ Nuovo Backup` o `Importa JSON`.
+- **Esporta configurazione Backup**: nella barra di `I miei Backup (Jobs)`, accanto a `+ Nuovo Backup`, il pulsante **Esporta** scarica `service_zima_backup_jobs_YYYY-MM-DD.json` con l'elenco completo dei job configurati (senza stati runtime transitori) tramite `GET /api/backups/export` e `backup_manager.export_jobs()`.
+- **Importa configurazione Backup**: il pulsante **Importa** apre un selettore `.json`, legge il file e invia i job a `POST /api/backups/import` (`backup_manager.import_jobs(payload)`). I job con lo stesso `name` aggiornano quello esistente senza duplicare, gli altri vengono aggiunti con nuovi ID univoci; ogni job passa dalla stessa validazione di creazione/aggiornamento. La UI mostra il riepilogo `Importati X job` (aggiunti/aggiornati/eventuali scartati).
+- **Test e documentazione**: `test_service_zima_backup_manager.py` verifica il primo avvio vuoto su macchina pulita, `export_jobs`/`import_jobs` e gli endpoint `/api/backups/export` e `/api/backups/import`; suite completa 95 test; badge versione **v1.5.4**.
+
+### Novità della v1.5.3
 
 - **Riquadro Report delle card Job ancora più compatto**: rimossa la riga di intestazione interna (`Report` / esito e `Avanzamento live` / `In corso`) dal pannello `.backup-report-panel`.
 - **Job fermo**: una singola riga a 5 colonne (`.backup-metrics-grid.five`, `repeat(5, minmax(0, 1fr))`) con `ESITO` colorato (`Completato` / `Interrotto` / `Errore` / `Mai eseguito`), `DIMENSIONE TOTALE`, `FILE TRASFERITI`, `VELOCITÀ`, `DATA/ORA ESITO`; sotto 768px passa a 2 colonne.
@@ -34,7 +41,7 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
 ### Novità della v1.5.0
 
 - **Nuova scheda `2. Crea Backup`**: sostituisce `2. Prepara Script` con un gestore di backup autonomo integrato in service_zima. Lo scheduler interno gira in un thread demone del container, senza dipendere dall'app Cron di ZimaOS né da task esterni. I job sono salvati in `stato/backup_jobs.json` e lo stato dello scheduler in `stato/backup_scheduler_state.json` (scrittura atomica).
-- **Seed iniziale dei job standard** (solo se `stato/backup_jobs.json` non esiste): 4 job pronti — Immich libreria + DB (`report_slug` `immich`, modalità `sync`, pre-backup DB `immich-postgres` utente `postgres` in `Backup/Immich_DB`, retention 7 giorni, ore `02:00`), AppData (`03:00`), Navidrome (`04:00`) e configurazioni YAML app (`/var/lib/casaos/apps`, `06:00`).
+- **Seed iniziale dei job standard** (solo se `stato/backup_jobs.json` non esiste): 4 job pronti — Immich libreria + DB (`report_slug` `immich`, modalità `sync`, pre-backup DB `immich-postgres` utente `postgres` in `Backup/Immich_DB`, retention 7 giorni, ore `02:00`), AppData (`03:00`), Navidrome (`04:00`) e configurazioni YAML app (`/var/lib/casaos/apps`, `06:00`). *(Rimosso dalla v1.5.4: primo avvio pulito senza job pre-popolati.)*
 - **UI `I miei Backup (Jobs)`**: elenco con card per ogni job (nome, badge modalità, badge DB, toggle Attivo, origine → destinazione, pianificazione, ultimo esito, azioni Esegui ora / Report / Modifica / Elimina) e wizard Nuovo/Modifica Backup con tipo operazione (`Backup`, `Sincronizza`, `Sposta`), scelta origine tramite modale cartelle (`/api/browse`) con stima rapida di file e dimensione (`/api/backups/folder-stats`), scelta destinazione con card dei dischi rilevati (`/api/disks`) e sottocartella, sezione Avanzate con nome job, pianificazione giornaliera/settimanale/manuale con anteprima delle prossime 3 esecuzioni, esclusioni e pre-backup database Docker.
 - **Esecuzione robusta**: ogni job gira in un thread daemon senza timeout, con lock atomico per job in `/tmp/zima_backup_job_<id>.lock` e recupero automatico dei lock rimasti orfani dopo un riavvio. Prima di partire verifica i percorsi e i mount (`storage.is_safe_path()` / `is_disk_mounted()`) e blocca `sync` (`--delete`) e `move` su volumi di rete.
 - **Report compatibili con la cronologia**: formato `report_<slug>.txt` con `INIZIO <OPERAZIONE> (<slug>)` ed `ESITO: COMPLETATO CON SUCCESSO` / `ESITO: ERRORE DURANTE L OPERAZIONE`; `report_<slug>.progress` con riga `START` e output rsync `--info=progress2`; nel report finale vengono riportate le ultime 20 righe di `--stats` filtrate. Pre-backup DB opzionale con `docker exec <container> pg_dumpall --clean --if-exists --username=<user> | gzip > file.sql.gz`, `set -o pipefail` e rotazione automatica dei dump più vecchi di `retention_days`.
@@ -96,7 +103,7 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
    Se `.env` non esiste il pannello funziona ma **senza autenticazione**: impostare `PANEL_PASS` prima di esporlo in rete.
 3. Apri ZimaOS -> **App / Docker** -> **Importa** -> **Docker Compose**, incolla il contenuto di `docker-compose.yml` (oppure carica il file) e conferma.
 4. Attendi il primo avvio: il container installa i pacchetti di sistema, verifica/installa Czkawka CLI 12.0.2 con checksum, crea automaticamente `stato/`, `stato/icons/`, `icone/` e `integrato_cache/` e avvia `app.py`.
-5. Apri `http://<IP-del-server>:8095/` (es. `http://192.168.1.132:8095/`), accedi con `PANEL_USER` / `PANEL_PASS` se hai creato `.env`, e verifica che la barra superiore mostri **v1.5.3**.
+5. Apri `http://<IP-del-server>:8095/` (es. `http://192.168.1.132:8095/`), accedi con `PANEL_USER` / `PANEL_PASS` se hai creato `.env`, e verifica che la barra superiore mostri **v1.5.4**.
 
 ### Metodo B - Clonazione o download da GitHub in `/DATA/AppData/service_zima`
 

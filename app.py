@@ -67,7 +67,7 @@ def ensure_app_directories():
 ensure_app_directories()
 
 PORT = _env_int("PORT", 8095)
-APP_VERSION = "1.5.3"
+APP_VERSION = "1.5.4"
 MAX_POST_BYTES = 5 * 1024 * 1024
 PANEL_USER = os.environ.get("PANEL_USER", "admin")
 PANEL_PASS = os.environ.get("PANEL_PASS", "")
@@ -3998,6 +3998,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "ok": True,
                 "jobs": backup_manager.list_jobs_view(report_status_fn=report_status),
             })
+        if parsed.path == "/api/backups/export":
+            return self.send_json({
+                "ok": True,
+                "exported_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                "jobs": backup_manager.export_jobs(),
+            })
         if parsed.path == "/api/backups/folder-stats":
             return self.send_json(backup_manager.folder_stats((qs.get("path") or [""])[0]))
         if parsed.path == "/api/backups/cron-preview":
@@ -4317,6 +4323,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
         if parsed.path == "/api/backups/jobs":
             result = backup_manager.create_job(data)
+            return self.send_json(result, 200 if result.get("ok") else 400)
+        if parsed.path == "/api/backups/import":
+            result = backup_manager.import_jobs(data)
             return self.send_json(result, 200 if result.get("ok") else 400)
         m_run = re.match(r"^/api/backups/jobs/([A-Za-z0-9_-]+)/run$", parsed.path)
         if m_run:

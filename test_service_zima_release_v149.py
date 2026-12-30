@@ -17,7 +17,7 @@ NOTES_PATH = os.path.join(APP_DIR, "NOTE_REVISIONE.md")
 
 class ReleaseV149Tests(unittest.TestCase):
     def test_version_is_149(self):
-        self.assertEqual(app.APP_VERSION, "1.5.3")
+        self.assertEqual(app.APP_VERSION, "1.5.4")
         with open(TEMPLATE_PATH, "r", encoding="utf-8") as handle:
             html = handle.read()
         self.assertIn("v__APP_VERSION__", html)
@@ -25,7 +25,7 @@ class ReleaseV149Tests(unittest.TestCase):
     def test_readme_and_notes_v149_release(self):
         with open(README_PATH, "r", encoding="utf-8") as handle:
             readme = handle.read()
-        self.assertIn("# Service Zima (v1.5.3)", readme)
+        self.assertIn("# Service Zima (v1.5.4)", readme)
         self.assertIn("### Novità della v1.4.9", readme)
         self.assertIn("v1.4.9", readme)
         for marker in (

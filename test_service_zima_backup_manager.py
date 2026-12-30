@@ -86,59 +86,22 @@ class BackupManagerTestBase(unittest.TestCase):
 
 
 class JobsPersistenceTests(BackupManagerTestBase):
-    def test_seed_default_jobs_creates_four_standard_jobs(self):
-        jobs = backup_manager.load_jobs()
-        self.assertEqual(len(jobs), 4)
+    def test_first_start_on_clean_machine_is_empty(self):
         path = os.path.join(self.state_dir, "backup_jobs.json")
-        self.assertTrue(os.path.isfile(path))
-        stored = json.load(open(path, "r", encoding="utf-8"))
-        self.assertEqual(len(stored), 4)
-        by_slug = {job["report_slug"]: job for job in jobs}
-        self.assertEqual(set(by_slug), {"immich", "AppData", "navidrome", "apps"})
-
-        immich = by_slug["immich"]
-        self.assertEqual(immich["mode"], "sync")
-        self.assertEqual(immich["source_path"], "/DATA/Gallery/immich/library")
-        self.assertEqual(immich["dest_disk"], "/media/Usb_1Tb")
-        self.assertEqual(immich["dest_subpath"], "Backup/Immich_Library")
-        self.assertEqual(immich["schedule_time"], "02:00")
-        self.assertTrue(immich["pre_backup_db"]["enabled"])
-        self.assertEqual(immich["pre_backup_db"]["container_name"], "immich-postgres")
-        self.assertEqual(immich["pre_backup_db"]["db_user"], "postgres")
-        self.assertEqual(immich["pre_backup_db"]["db_dest_subpath"], "Backup/Immich_DB")
-        self.assertEqual(immich["pre_backup_db"]["retention_days"], 7)
-        self.assertEqual(backup_manager.dest_path(immich), "/media/Usb_1Tb/Backup/Immich_Library")
-        self.assertEqual(backup_manager.resolve_db_dir(immich), "/media/Usb_1Tb/Backup/Immich_DB")
-
-        self.assertEqual(by_slug["AppData"]["schedule_time"], "03:00")
-        self.assertEqual(by_slug["AppData"]["mode"], "backup")
-        self.assertEqual(by_slug["navidrome"]["schedule_time"], "04:00")
-        self.assertEqual(by_slug["apps"]["source_path"], "/var/lib/casaos/apps")
-        self.assertEqual(by_slug["apps"]["schedule_time"], "06:00")
-        for job in jobs:
-            for key in ("id", "name", "enabled", "mode", "source_path", "dest_disk",
-                        "dest_subpath", "report_slug", "schedule_type", "schedule_time",
-                        "schedule_days", "exclude_patterns", "pre_backup_db",
-                        "last_run", "last_status"):
-                self.assertIn(key, job)
-            self.assertEqual(job["last_status"], "never")
-            self.assertIsNone(job["last_run"])
-
-    def test_seed_jobs_enabled_only_when_source_and_dest_exist(self):
-        with mock.patch.object(backup_manager.os.path, "isdir", side_effect=lambda p: p in ("/media/Usb_1Tb", "/DATA/AppData")):
-            jobs = backup_manager.build_default_jobs("/media/Usb_1Tb/Backup")
-        by_slug = {job["report_slug"]: job for job in jobs}
-        self.assertTrue(by_slug["AppData"]["enabled"])
-        self.assertFalse(by_slug["immich"]["enabled"])
+        self.assertFalse(os.path.exists(path))
+        jobs = backup_manager.load_jobs()
+        self.assertEqual(jobs, [])
+        self.assertFalse(os.path.exists(path))
+        self.assertFalse(hasattr(backup_manager, "build_default_jobs"))
 
     def test_crud_persists_in_state_dir(self):
-        # Il primo accesso crea il seed standard (4 job), poi il nuovo job viene aggiunto.
+        # Primo avvio pulito: nessun job pre-popolato, il nuovo job e' l'unico presente.
         created = backup_manager.create_job(_job_payload())
         self.assertTrue(created["ok"])
         job_id = created["job"]["id"]
         self.assertTrue(job_id)
         stored = json.load(open(os.path.join(self.state_dir, "backup_jobs.json"), "r", encoding="utf-8"))
-        self.assertEqual(len(stored), 5)
+        self.assertEqual(len(stored), 1)
         self.assertEqual(stored[-1]["id"], job_id)
 
         updated = backup_manager.update_job(job_id, _job_payload(name="Nuovo nome", enabled=False, exclude_patterns=["*.bak"]))
@@ -149,13 +112,13 @@ class JobsPersistenceTests(BackupManagerTestBase):
         self.assertEqual(updated["job"]["report_slug"], "testjob")
 
         listed = backup_manager.load_jobs()
-        self.assertEqual(len(listed), 5)
+        self.assertEqual(len(listed), 1)
         self.assertEqual(next(j for j in listed if j["id"] == job_id)["name"], "Nuovo nome")
 
         deleted = backup_manager.delete_job(job_id)
         self.assertTrue(deleted["ok"])
         remaining = backup_manager.load_jobs()
-        self.assertEqual(len(remaining), 4)
+        self.assertEqual(len(remaining), 0)
         self.assertNotIn(job_id, [j["id"] for j in remaining])
         self.assertFalse(backup_manager.delete_job(job_id)["ok"])
 
@@ -181,6 +144,71 @@ class JobsPersistenceTests(BackupManagerTestBase):
         self.assertTrue(created["ok"])
         self.assertEqual(created["job"]["name"], "test -> Usb_1Tb")
         self.assertEqual(created["job"]["report_slug"], "test")
+
+    def test_export_and_import_jobs(self):
+        # Export di una lista vuota.
+        self.assertEqual(backup_manager.export_jobs(), [])
+        created = backup_manager.create_job(_job_payload(name="Backup Uno", report_slug="uno"))
+        self.assertTrue(created["ok"])
+        job = created["job"]
+        exported = backup_manager.export_jobs()
+        self.assertEqual(len(exported), 1)
+        for key in ("name", "enabled", "mode", "source_path", "dest_disk", "dest_subpath",
+                    "report_slug", "schedule_type", "schedule_time", "schedule_days",
+                    "exclude_patterns", "pre_backup_db"):
+            self.assertIn(key, exported[0])
+        for runtime_key in ("id", "last_run", "last_status", "status", "running", "report_summary"):
+            self.assertNotIn(runtime_key, exported[0])
+
+        # Import: nuovo job con nome diverso viene aggiunto con nuovo id.
+        imported = backup_manager.import_jobs({"jobs": [_job_payload(name="Backup Due", report_slug="due")]})
+        self.assertTrue(imported["ok"])
+        self.assertEqual(imported["imported"], 1)
+        self.assertEqual(imported["added"], 1)
+        self.assertEqual(imported["updated"], 0)
+        self.assertEqual(imported["skipped"], 0)
+        jobs = backup_manager.load_jobs()
+        self.assertEqual(len(jobs), 2)
+        two = next(j for j in jobs if j["name"] == "Backup Due")
+        two_id_before = two["id"]
+        self.assertNotEqual(two_id_before, job["id"])
+        self.assertEqual(two["last_status"], "never")
+
+        # Import: stesso name aggiorna il job esistente senza duplicare ne' cambiare id.
+        updated_payload = [{
+            "name": "Backup Due", "enabled": False, "mode": "sync",
+            "source_path": "/DATA/Gallery/due", "dest_disk": "/media/Usb_1Tb",
+            "dest_subpath": "Backup/Due2", "report_slug": "due",
+            "schedule_type": "daily", "schedule_time": "05:00",
+            "schedule_days": [], "exclude_patterns": [], "pre_backup_db": {"enabled": False},
+        }]
+        imported = backup_manager.import_jobs(updated_payload)
+        self.assertTrue(imported["ok"])
+        self.assertEqual(imported["imported"], 1)
+        self.assertEqual(imported["added"], 0)
+        self.assertEqual(imported["updated"], 1)
+        jobs = backup_manager.load_jobs()
+        self.assertEqual(len(jobs), 2)
+        two = next(j for j in jobs if j["name"] == "Backup Due")
+        self.assertEqual(two["id"], two_id_before)
+        self.assertEqual(two["mode"], "sync")
+        self.assertEqual(two["schedule_time"], "05:00")
+        self.assertFalse(two["enabled"])
+
+        # Import: job non validi vengono scartati con errori; payload non valido rifiutato.
+        bad = backup_manager.import_jobs({"jobs": [
+            _job_payload(name="Backup Due", source_path="relativo"),
+            _job_payload(name="Valido", report_slug="valido"),
+        ]})
+        self.assertTrue(bad["ok"])
+        self.assertEqual(bad["imported"], 1)
+        self.assertEqual(bad["skipped"], 1)
+        self.assertTrue(bad["errors"])
+        self.assertEqual(len(backup_manager.load_jobs()), 3)
+
+        invalid = backup_manager.import_jobs({"jobs": "non-lista"})
+        self.assertFalse(invalid["ok"])
+        self.assertEqual(invalid["imported"], 0)
 
 
 class ScheduleTests(BackupManagerTestBase):
@@ -609,14 +637,18 @@ class BackupApiTests(BackupManagerTestBase):
     def test_jobs_endpoints_crud_and_run(self):
         status, data = self._request("GET", "/api/backups/jobs")
         self.assertEqual(status, 200)
-        self.assertEqual(len(data["jobs"]), 4)
-        for job in data["jobs"]:
-            self.assertIn("report_file", job)
-            self.assertIn("report_summary", job)
+        self.assertEqual(data["jobs"], [])
 
         status, data = self._request("POST", "/api/backups/jobs", _job_payload())
         self.assertEqual(status, 200)
         job_id = data["job"]["id"]
+
+        status, data = self._request("GET", "/api/backups/jobs")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(data["jobs"]), 1)
+        for job in data["jobs"]:
+            self.assertIn("report_file", job)
+            self.assertIn("report_summary", job)
 
         status, data = self._request("PUT", f"/api/backups/jobs/{job_id}", _job_payload(name="Modificato"))
         self.assertEqual(status, 200)
@@ -655,7 +687,44 @@ class BackupApiTests(BackupManagerTestBase):
         self.assertTrue(data["ok"])
         self.assertNotIn(job_id, [j["id"] for j in backup_manager.load_jobs()])
 
+    def test_export_import_endpoints(self):
+        status, data = self._request("GET", "/api/backups/export")
+        self.assertEqual(status, 200)
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["exported_at"])
+        self.assertEqual(data["jobs"], [])
+
+        self._request("POST", "/api/backups/jobs", _job_payload(name="Job Export"))
+        status, data = self._request("GET", "/api/backups/export")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(data["jobs"]), 1)
+        self.assertEqual(data["jobs"][0]["name"], "Job Export")
+        self.assertNotIn("last_status", data["jobs"][0])
+        exported_jobs = data["jobs"]
+
+        status, data = self._request("POST", "/api/backups/import", {"jobs": exported_jobs})
+        self.assertEqual(status, 200)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["imported"], 1)
+        self.assertEqual(data["updated"], 1)
+
+        status, data = self._request("POST", "/api/backups/import", {"jobs": [
+            _job_payload(name="Job Importato A", report_slug="importa"),
+            _job_payload(name="Job Importato B", report_slug="importb"),
+        ]})
+        self.assertEqual(status, 200)
+        self.assertEqual(data["imported"], 2)
+        self.assertEqual(data["added"], 2)
+        self.assertEqual(len(backup_manager.load_jobs()), 3)
+
+        with self.assertRaises(HTTPError) as ctx:
+            self._request("POST", "/api/backups/import", {"jobs": [
+                _job_payload(name="Rotto", source_path="non-assoluto"),
+            ]})
+        self.assertEqual(ctx.exception.code, 400)
+
     def test_put_rejects_cross_origin(self):
+        self._request("POST", "/api/backups/jobs", _job_payload())
         status, data = self._request("GET", "/api/backups/jobs")
         job_id = data["jobs"][0]["id"]
         with self.assertRaises(HTTPError) as ctx:
@@ -676,9 +745,9 @@ class BackupApiTests(BackupManagerTestBase):
         self.assertTrue(data.get("error"))
 
 
-class ReleaseV153DocsTests(unittest.TestCase):
-    def test_version_and_template_v153(self):
-        self.assertEqual(app.APP_VERSION, "1.5.3")
+class ReleaseV154DocsTests(unittest.TestCase):
+    def test_version_and_template_v154(self):
+        self.assertEqual(app.APP_VERSION, "1.5.4")
         html = open(TEMPLATE_PATH, "r", encoding="utf-8").read()
         for marker in (
             "v__APP_VERSION__",
@@ -719,6 +788,18 @@ class ReleaseV153DocsTests(unittest.TestCase):
             "/api/report_read",
             "Pre-Backup Database Docker (pg_dumpall)",
             "/api/backups/jobs",
+            "/api/backups/export",
+            "/api/backups/import",
+            "Esporta",
+            "Importa",
+            "backup-import-file",
+            "accept=\".json,application/json\"",
+            "exportBackupJobs",
+            "handleBackupImportFile",
+            "triggerBackupImport",
+            "service_zima_backup_jobs_",
+            "Importati ",
+            "Importa JSON",
             "/api/backups/folder-stats",
             "/api/backups/cron-preview",
             ">4. Cestini<",
@@ -739,13 +820,13 @@ class ReleaseV153DocsTests(unittest.TestCase):
         self.assertNotIn('browse("src", "")', html)
         self.assertNotIn("updateCronFreq();", html)
 
-    def test_readme_and_notes_v153(self):
+    def test_readme_and_notes_v154(self):
         readme = open(README_PATH, "r", encoding="utf-8").read()
         for marker in (
-            "# Service Zima (v1.5.3)",
-            "## Novità della v1.5.3",
-            "### Novità della v1.5.2",
-            "**v1.5.3**",
+            "# Service Zima (v1.5.4)",
+            "## Novità della v1.5.4",
+            "### Novità della v1.5.3",
+            "**v1.5.4**",
             "backup_manager.py",
             "2. Crea Backup",
             "backup_jobs.json",
@@ -759,6 +840,12 @@ class ReleaseV153DocsTests(unittest.TestCase):
             "backup-metrics-grid",
             "backup-metrics-grid.five",
             "/api/backups/jobs",
+            "/api/backups/export",
+            "/api/backups/import",
+            "export_jobs",
+            "import_jobs",
+            "Esporta",
+            "Importa",
             "/api/backups/folder-stats",
             "/api/backups/cron-preview",
             "Altri Report (Manutenzione / Sistema)",
@@ -766,8 +853,8 @@ class ReleaseV153DocsTests(unittest.TestCase):
         ):
             self.assertIn(marker, readme)
         notes = open(NOTES_PATH, "r", encoding="utf-8").read()
-        self.assertIn("### Versione v1.5.3", notes)
-        self.assertIn('APP_VERSION = "1.5.3"', notes)
+        self.assertIn("### Versione v1.5.4", notes)
+        self.assertIn('APP_VERSION = "1.5.4"', notes)
 
 
 if __name__ == "__main__":

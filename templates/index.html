@@ -437,6 +437,8 @@
   .hm-box .hm-ssh-toggle input { width:auto; margin:0; padding:0; }
   /* v1.5.0 - Crea Backup (Jobs + Wizard) */
   .backup-head { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; margin: 0 0 14px; flex-wrap:wrap; }
+  .backup-head-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .backup-empty-actions { display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; }
   .backup-sub { margin:5px 0 0; color:var(--muted); font-size:0.84rem; }
   .backup-card { padding:18px; }
   .backup-step { margin-top:18px; padding-top:14px; border-top:1px solid rgba(148,163,184,0.18); }
@@ -842,7 +844,12 @@
           <h3 style="margin:0;">I miei Backup (Jobs)</h3>
           <p class="backup-sub">Backup autonomi gestiti da service_zima (rsync, file in chiaro): nessun Cron esterno richiesto. Ispirato all'app <a href="https://github.com/chicohaager/cron" target="_blank" rel="noopener">Cron</a> di chicohaager.</p>
         </div>
-        <button class="btn btn-success" onclick="openBackupWizard()">+ Nuovo Backup</button>
+        <div class="backup-head-actions">
+          <button class="btn btn-sm btn-outline" onclick="exportBackupJobs()" title="Scarica la configurazione dei job in JSON">Esporta</button>
+          <button class="btn btn-sm btn-outline" onclick="triggerBackupImport()" title="Importa job da un file JSON">Importa</button>
+          <input type="file" id="backup-import-file" accept=".json,application/json" style="display:none;" onchange="handleBackupImportFile(this)">
+          <button class="btn btn-success" onclick="openBackupWizard()">+ Nuovo Backup</button>
+        </div>
       </div>
       <div id="backup-jobs-list" class="backup-jobs-list"></div>
       <details class="backup-extra-reports" id="backup-extra-reports-box">
@@ -2472,11 +2479,84 @@ function backupJobReportBox(job, running) {
   </div>`;
 }
 
+function exportBackupJobs() {
+  fetch("/api/backups/export", {cache: "no-store"})
+    .then(r => r.json().then(d => ({ok: r.ok, data: d})))
+    .then(({ok, data}) => {
+      if (!ok || !data || !data.ok) return alert((data && data.error) || "Esportazione non riuscita.");
+      const payload = {
+        job_format: "service_zima_backup_jobs",
+        exported_at: data.exported_at || new Date().toISOString(),
+        jobs: data.jobs || [],
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {type: "application/json"});
+      const now = new Date();
+      const stamp = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "service_zima_backup_jobs_" + stamp + ".json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    })
+    .catch(e => alert("Errore: " + (e.message || e)));
+}
+
+function triggerBackupImport() {
+  const input = document.getElementById("backup-import-file");
+  if (!input) return;
+  input.value = "";
+  input.click();
+}
+
+function handleBackupImportFile(input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    let payload;
+    try {
+      payload = JSON.parse(String(reader.result || ""));
+    } catch (e) {
+      alert("File JSON non valido.");
+      return;
+    }
+    fetch("/api/backups/import", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload),
+    })
+      .then(r => r.json().then(d => ({status: r.status, data: d})))
+      .then(({data}) => {
+        if (!data || !data.ok) {
+          alert((data && (data.error || (data.errors || []).join("\n"))) || "Importazione non riuscita.");
+          loadBackupJobs();
+          return;
+        }
+        let msg = "Importati " + (data.imported || 0) + " job";
+        if (data.added !== undefined || data.updated !== undefined) {
+          msg += " (aggiunti: " + (data.added || 0) + ", aggiornati: " + (data.updated || 0) + ")";
+        }
+        if (data.skipped) {
+          msg += ". Scartati: " + data.skipped;
+          if (data.errors && data.errors.length) msg += " - " + data.errors.join("; ");
+        }
+        alert(msg);
+        loadBackupJobs();
+      })
+      .catch(e => alert("Errore: " + (e.message || e)));
+  };
+  reader.onerror = () => alert("Errore di lettura del file.");
+  reader.readAsText(file);
+}
+
 function renderBackupJobs() {
   const box = document.getElementById("backup-jobs-list");
   if (!box) return;
   if (!backupJobs.length) {
-    box.innerHTML = '<div class="backup-empty"><p>Nessun backup configurato. Crea il primo job per proteggere i tuoi dati.</p><button class="btn btn-success" onclick="openBackupWizard()">+ Nuovo Backup</button></div>';
+    box.innerHTML = '<div class="backup-empty"><p>Nessun backup configurato. Clicca <strong>+ Nuovo Backup</strong> per creare il primo job oppure usa <strong>Importa JSON</strong> per caricare una configurazione esistente.</p><div class="backup-empty-actions"><button class="btn btn-success" onclick="openBackupWizard()">+ Nuovo Backup</button><button class="btn btn-outline" onclick="triggerBackupImport()">Importa JSON</button></div></div>';
     return;
   }
   box.innerHTML = backupJobs.map(job => {
