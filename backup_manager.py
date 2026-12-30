@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Modulo backup_manager.py per service_zima (v1.5.1).
+Modulo backup_manager.py per service_zima (v1.5.2).
 
 Gestore di backup autonomo basato su rsync (file sempre in chiaro):
 - persistenza dei job in stato/backup_jobs.json
@@ -18,6 +18,7 @@ import posixpath
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -45,6 +46,9 @@ _CONFIG = {
 _JOBS_LOCK = threading.RLock()
 _RUNNING_LOCK = threading.Lock()
 _RUNNING_JOBS = {}
+_PROCESS_LOCK = threading.Lock()
+_RUNNING_PROCESSES = {}
+_STOP_REQUESTS = set()
 
 VALID_MODES = ("backup", "sync", "move")
 MODE_LABELS = {"backup": "BACKUP", "sync": "SINCRONIZZA", "move": "SPOSTA"}
@@ -54,7 +58,7 @@ MODE_OPTS = {
     "move": ["-rht", "--stats", "--modify-window=1", "--remove-source-files"],
 }
 VALID_SCHEDULE_TYPES = ("daily", "weekly", "cron", "manual")
-VALID_STATUSES = ("ok", "error", "running", "never")
+VALID_STATUSES = ("ok", "error", "running", "stopped", "never")
 
 WEEKDAY_INDEX = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
 WEEKDAY_ORDER = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -1272,12 +1276,56 @@ def _append_report(report_path, lines):
         handle.flush()
 
 
+def _register_running_process(job_id, proc):
+    if not job_id or proc is None:
+        return
+    with _PROCESS_LOCK:
+        _RUNNING_PROCESSES[job_id] = proc
+
+
+def _unregister_running_process(job_id, proc):
+    if not job_id:
+        return
+    with _PROCESS_LOCK:
+        if _RUNNING_PROCESSES.get(job_id) is proc:
+            _RUNNING_PROCESSES.pop(job_id, None)
+
+
+def _clear_stop_request(job_id):
+    with _PROCESS_LOCK:
+        _STOP_REQUESTS.discard(job_id)
+
+
+def _is_stop_requested(job_id):
+    with _PROCESS_LOCK:
+        return job_id in _STOP_REQUESTS
+
+
+def _signal_running_process(proc, force=False):
+    if proc is None or proc.poll() is not None:
+        return
+    sig = signal.SIGKILL if force else signal.SIGTERM
+    if os.name != "nt":
+        try:
+            os.killpg(os.getpgid(proc.pid), sig)
+            return
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
+    try:
+        if force:
+            proc.kill()
+        else:
+            proc.terminate()
+    except OSError:
+        pass
+
+
 def _is_progress_or_start(line):
     stripped = str(line or "").strip()
     return (not stripped) or stripped.startswith("START ") or bool(PROGRESS_LINE_RE.match(stripped))
 
 
-def _run_streaming(argv, progress_path=None, max_tail_lines=20):
+def _run_streaming(argv, progress_path=None, max_tail_lines=20, job_id=None):
     """Esegue un processo in nuova sessione, scrivendo l'output su progress_path.
 
     Ritorna (returncode, ultime_righe_non_progresso).
@@ -1292,6 +1340,7 @@ def _run_streaming(argv, progress_path=None, max_tail_lines=20):
         bufsize=0,
         start_new_session=(os.name != "nt"),
     )
+    _register_running_process(job_id, proc)
     pf = None
     try:
         if progress_path:
@@ -1319,6 +1368,7 @@ def _run_streaming(argv, progress_path=None, max_tail_lines=20):
                 pf.close()
             except OSError:
                 pass
+        _unregister_running_process(job_id, proc)
     for line in list(buffer_lines)[-max_tail_lines:]:
         if line.strip():
             tail.append(line)
@@ -1383,6 +1433,9 @@ def run_job_worker(job, lock_path=None):
             ])
             _update_job_run_state(job_id, "error", started_ts)
             return False
+        if _is_stop_requested(job_id):
+            _update_job_run_state(job_id, "stopped", started_ts)
+            return False
 
         try:
             os.makedirs(dst, exist_ok=True)
@@ -1392,6 +1445,9 @@ def run_job_worker(job, lock_path=None):
                 f"ESITO: ERRORE DURANTE L OPERAZIONE ({_report_date()})",
             ])
             _update_job_run_state(job_id, "error", started_ts)
+            return False
+        if _is_stop_requested(job_id):
+            _update_job_run_state(job_id, "stopped", started_ts)
             return False
 
         _write_progress_start(progress_path, op_label, src, dst)
@@ -1404,7 +1460,10 @@ def run_job_worker(job, lock_path=None):
                 removed = cleanup_old_db_dumps(db_dir, slug, db.get("retention_days", DEFAULT_DB_RETENTION_DAYS), started_ts)
                 db_file = os.path.join(db_dir, db_dump_filename(job, started_ts))
                 script = build_db_dump_script(job, db_file)
-                rc_db, tail_db = _run_streaming(build_db_dump_argv(script), progress_path=None)
+                rc_db, tail_db = _run_streaming(build_db_dump_argv(script), progress_path=None, job_id=job_id)
+                if _is_stop_requested(job_id):
+                    _update_job_run_state(job_id, "stopped", started_ts)
+                    return False
                 if rc_db != 0:
                     lines = [f"Pre-backup database FALLITO (codice {rc_db})."] + tail_db
                     lines.append(f"ESITO: ERRORE DURANTE L OPERAZIONE ({_report_date()})")
@@ -1416,15 +1475,24 @@ def run_job_worker(job, lock_path=None):
                     info.append(f"Dump vecchi rimossi: {len(removed)}")
                 _append_report(report_path, info)
             except Exception as exc:
+                if _is_stop_requested(job_id):
+                    _update_job_run_state(job_id, "stopped", started_ts)
+                    return False
                 _append_report(report_path, [
                     f"Pre-backup database FALLITO: {exc}",
                     f"ESITO: ERRORE DURANTE L OPERAZIONE ({_report_date()})",
                 ])
                 _update_job_run_state(job_id, "error", started_ts)
                 return False
+        if _is_stop_requested(job_id):
+            _update_job_run_state(job_id, "stopped", started_ts)
+            return False
 
         argv = build_rsync_command(job, src, dst)
-        rc, tail_lines = _run_streaming(argv, progress_path=progress_path, max_tail_lines=20)
+        rc, tail_lines = _run_streaming(argv, progress_path=progress_path, max_tail_lines=20, job_id=job_id)
+        if _is_stop_requested(job_id):
+            _update_job_run_state(job_id, "stopped", started_ts)
+            return False
         if tail_lines:
             _append_report(report_path, tail_lines)
         if rc == 0:
@@ -1455,6 +1523,7 @@ def run_job_worker(job, lock_path=None):
             pass
         return False
     finally:
+        _clear_stop_request(job_id)
         if lock_path:
             release_job_lock(job_id, lock_path)
 
@@ -1469,6 +1538,7 @@ def start_job(job_id, manual=False):
     ok, lock_path = acquire_job_lock(job_id)
     if not ok:
         return {"ok": False, "busy": True, "error": "Backup gia' in esecuzione per questo job."}
+    _clear_stop_request(job_id)
     _update_job_run_state(job_id, "running", time.time())
     try:
         thread = threading.Thread(target=run_job_worker, args=(job, lock_path), daemon=True)
@@ -1478,6 +1548,47 @@ def start_job(job_id, manual=False):
         _update_job_run_state(job_id, "error", time.time())
         return {"ok": False, "error": f"Impossibile avviare il thread: {exc}"}
     return {"ok": True, "job_id": job_id, "status": "running"}
+
+
+def stop_job(job_id):
+    """Interrompe il job in esecuzione: SIGTERM, poi SIGKILL dopo 3 secondi."""
+    job_id = str(job_id or "").strip()
+    if not job_id:
+        return {"ok": False, "error": "Job non valido."}
+    with _PROCESS_LOCK:
+        proc = _RUNNING_PROCESSES.get(job_id)
+        active_proc = proc if (proc is not None and proc.poll() is None) else None
+        if active_proc is not None:
+            _STOP_REQUESTS.add(job_id)
+    if active_proc is None:
+        if not is_job_running(job_id):
+            return {"ok": False, "error": "Nessun backup in esecuzione per questo job."}
+        with _PROCESS_LOCK:
+            _STOP_REQUESTS.add(job_id)
+    else:
+        _signal_running_process(active_proc, force=False)
+        deadline = time.monotonic() + 3.0
+        while active_proc.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if active_proc.poll() is None:
+            _signal_running_process(active_proc, force=True)
+            try:
+                active_proc.wait(timeout=1.0)
+            except Exception:
+                pass
+    job = get_job(job_id)
+    if job:
+        slug = sanitize_slug(job.get("report_slug") or "backup", "backup")
+        try:
+            rep_dir = get_report_dir()
+            os.makedirs(rep_dir, exist_ok=True)
+            report_path = os.path.join(rep_dir, f"report_{slug}.txt")
+            _append_report(report_path, [f"ESITO: INTERROTTO DALL'UTENTE ({_report_date()})"])
+        except OSError:
+            pass
+    _update_job_run_state(job_id, "stopped")
+    release_job_lock(job_id)
+    return {"ok": True, "job_id": job_id, "status": "stopped"}
 
 
 # ---------------------------------------------------------------------------
@@ -1546,6 +1657,8 @@ def summarize_report_text(text):
                 result["finished_at"] = match.group(1).strip()
             if "SUCCESSO" in upper:
                 result["status"] = "ok"
+            elif "INTERROTT" in upper:
+                result["status"] = "stopped"
             elif "ERRORE" in upper or "NON MONTAT" in upper:
                 result["status"] = "error"
             else:
@@ -1634,7 +1747,7 @@ def job_public_view(job, report_status_fn=None):
         item["report_summary"] = _empty_report_summary()
     if running or live_status == "running":
         item["status"] = "running"
-    elif live_status in ("ok", "error"):
+    elif live_status in ("ok", "error", "stopped"):
         item["status"] = live_status
     else:
         status = item.get("last_status") or "never"

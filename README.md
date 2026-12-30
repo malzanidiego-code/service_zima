@@ -1,4 +1,4 @@
-# Service Zima (v1.5.1)
+# Service Zima (v1.5.2)
 
 Pannello di controllo web per ZimaOS (compatibile anche con CasaOS e Docker standard) pensato per la gestione quotidiana del server di casa: telemetria CPU/RAM/GPU/dischi, profili CPU con controllo termico automatico e storico 24H, backup autonomi con rsync e scheduler interno, scansione notturna dei duplicati, gestione cestini nascosti, SMART, alimentazione, collegamenti Home e rilevamento automatico dei container Docker attivi.
 
@@ -11,7 +11,13 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
 <img width="1868" height="810" alt="06_" src="https://github.com/user-attachments/assets/083c6fd5-af76-444e-8184-e8547b1fcc0f" />
 <img width="1862" height="775" alt="07_" src="https://github.com/user-attachments/assets/d66b7f15-ab52-478a-b3f0-983731fbbc61" />
 
-## Novità della v1.5.1
+## Novità della v1.5.2
+
+- **Pulsante Ferma per i backup in corso**: nelle card Job, quando un backup è in esecuzione, accanto a `In corso...` compare il pulsante attivo rosso **Ferma** che chiama `POST /api/backups/<id>/stop` (alias compatibile `POST /api/backups/jobs/<id>/stop`). Il backend `stop_job(job_id)` traccia i processi attivi in `_RUNNING_PROCESSES`, invia `SIGTERM` al processo rsync/shell del job e, se non termina entro 3 secondi, `SIGKILL`; scrive l'esito `ESITO: INTERROTTO DALL'UTENTE (DD/MM/YYYY HH:MM:SS)` nel report, imposta `last_status = "stopped"` e rilascia il lock del job. La UI mostra lo stato **Interrotto** con colore dedicato.
+- **Riquadro Report delle card Job riorganizzato**: ogni card usa le fasce `.backup-job-header`, `.backup-report-panel` e `.backup-job-actions`; dentro il pannello report a job in corso c'è la barra full-width `.backup-progress-track` / `.backup-progress-fill` con la griglia orizzontale a 4 colonne `.backup-metrics-grid` (`Copiati`, `Avanzamento`, `Velocità`, `Mancano`), mentre a job fermo la stessa griglia mostra `Dimensione totale`, `File trasferiti`, `Velocità`, `Data/ora esito` (formattata `DD/MM/YYYY HH:MM:SS`). Su schermi sotto 768px la griglia passa a 2 colonne.
+- **Test e documentazione**: `test_service_zima_backup_manager.py` aggiunge il test di `stop_job` (termine processo, esito nel report, stato `stopped`, rilascio lock) e degli endpoint `/api/backups/<id>/stop`; suite completa 94 test; badge versione **v1.5.2**.
+
+### Novità della v1.5.1
 
 - **UI `2. Crea Backup` rifinita**: accanto alla sottocartella di destinazione c'è il pulsante **Sfoglia cartelle...**; la modale `/api/browse` parte dalla radice del disco selezionato e converte la cartella scelta in `dest_subpath` relativo (es. `/media/Usb_1Tb/Backup/Immich_Library` → `Backup/Immich_Library`).
 - **Cron personalizzato**: quarta opzione di pianificazione con campo a 5 campi (`min ora giorno mese sett`), legenda, esempi e calcolo live delle prossime 3 esecuzioni tramite `GET /api/backups/cron-preview?expr=...`. Lo scheduler Python valuta `*`, numeri, liste, intervalli e step `*/N`; i job esistenti restano compatibili (campo `schedule_cron` con default vuoto).
@@ -83,7 +89,7 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
    Se `.env` non esiste il pannello funziona ma **senza autenticazione**: impostare `PANEL_PASS` prima di esporlo in rete.
 3. Apri ZimaOS -> **App / Docker** -> **Importa** -> **Docker Compose**, incolla il contenuto di `docker-compose.yml` (oppure carica il file) e conferma.
 4. Attendi il primo avvio: il container installa i pacchetti di sistema, verifica/installa Czkawka CLI 12.0.2 con checksum, crea automaticamente `stato/`, `stato/icons/`, `icone/` e `integrato_cache/` e avvia `app.py`.
-5. Apri `http://<IP-del-server>:8095/` (es. `http://192.168.1.132:8095/`), accedi con `PANEL_USER` / `PANEL_PASS` se hai creato `.env`, e verifica che la barra superiore mostri **v1.5.1**.
+5. Apri `http://<IP-del-server>:8095/` (es. `http://192.168.1.132:8095/`), accedi con `PANEL_USER` / `PANEL_PASS` se hai creato `.env`, e verifica che la barra superiore mostri **v1.5.2**.
 
 ### Metodo B - Clonazione o download da GitHub in `/DATA/AppData/service_zima`
 
@@ -217,7 +223,7 @@ service_zima/
 ├── .gitignore                           # Esclude stato/, icone/, cache, .env, log, sqlite, smoke
 ├── README.md                            # Questo documento
 ├── NOTE_REVISIONE.md                    # Storico dettagliato delle revisioni
-└── test_service_zima_*.py               # Suite di test automatici (unittest, 93 test)
+└── test_service_zima_*.py               # Suite di test automatici (unittest, 94 test)
     ├── test_service_zima_backup_manager.py       # Gestore backup: CRUD, scheduler daily/weekly/cron, rsync/pg_dumpall, lock, report, API
     ├── test_service_zima_cpu_percent.py          # Percentuale CPU Docker per container
     ├── test_service_zima_docker_groups.py        # Gruppi Home, override JSON, endpoint /api/home/docker/group
@@ -261,6 +267,7 @@ I test non richiedono Docker, ZimaOS o file di stato preesistenti: possono esser
 - `GET|POST /api/backups/jobs` - elenco job di backup (`2. Crea Backup`, include `report_summary`) e creazione nuovo job
 - `PUT|DELETE /api/backups/jobs/<id>` - modifica (incluso toggle Attivo) ed eliminazione job
 - `POST /api/backups/jobs/<id>/run` - avvio immediato del job in background (`409` se già in esecuzione)
+- `POST /api/backups/<id>/stop` - interrompe il job in esecuzione (accetta anche `/api/backups/jobs/<id>/stop`): `stop_job` invia `SIGTERM`/`SIGKILL`, registra `ESITO: INTERROTTO DALL'UTENTE` e imposta `last_status = "stopped"`
 - `GET /api/backups/folder-stats?path=...` - stima rapida di file e dimensione della cartella origine
 - `GET /api/backups/cron-preview?expr=...` - validazione cron a 5 campi e prossime 3 esecuzioni per l'anteprima live
 - `GET /api/setup_info` - percorso di backup predefinito (primo disco esterno in `/media` + `/Backup`, fallback `/media/Backup`) e percorsi rilevati

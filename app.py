@@ -67,7 +67,7 @@ def ensure_app_directories():
 ensure_app_directories()
 
 PORT = _env_int("PORT", 8095)
-APP_VERSION = "1.5.1"
+APP_VERSION = "1.5.2"
 MAX_POST_BYTES = 5 * 1024 * 1024
 PANEL_USER = os.environ.get("PANEL_USER", "admin")
 PANEL_PASS = os.environ.get("PANEL_PASS", "")
@@ -112,6 +112,8 @@ def report_status(path):
         elif up.startswith("ESITO:"):
             if "SUCCESSO" in up:
                 status = "ok"
+            elif "INTERROTT" in up:
+                status = "stopped"
             elif "ERRORE" in up or "NON MONTAT" in up:
                 status = "error"
             else:
@@ -4320,6 +4322,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if m_run:
             result = backup_manager.start_job(m_run.group(1), manual=True)
             code = 200 if result.get("ok") else (409 if result.get("busy") else 400)
+            return self.send_json(result, code)
+        m_stop = re.match(r"^/api/backups(?:/jobs)?/([A-Za-z0-9_-]+)/stop$", parsed.path)
+        if m_stop:
+            result = backup_manager.stop_job(m_stop.group(1))
+            code = 200 if result.get("ok") else 400
             return self.send_json(result, code)
 
         if parsed.path == "/api/duplicates/start":

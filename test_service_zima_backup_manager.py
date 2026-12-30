@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -70,10 +71,16 @@ class BackupManagerTestBase(unittest.TestCase):
         )
         with backup_manager._RUNNING_LOCK:
             backup_manager._RUNNING_JOBS.clear()
+        with backup_manager._PROCESS_LOCK:
+            backup_manager._RUNNING_PROCESSES.clear()
+            backup_manager._STOP_REQUESTS.clear()
 
     def tearDown(self):
         with backup_manager._RUNNING_LOCK:
             backup_manager._RUNNING_JOBS.clear()
+        with backup_manager._PROCESS_LOCK:
+            backup_manager._RUNNING_PROCESSES.clear()
+            backup_manager._STOP_REQUESTS.clear()
         backup_manager.configure(**self._old_config)
         self._tmp.cleanup()
 
@@ -479,6 +486,42 @@ class FolderStatsAndWorkerTests(BackupManagerTestBase):
         self.assertEqual(backup_manager.get_job(job["id"])["last_status"], "ok")
         self.assertIsNotNone(backup_manager.get_job(job["id"])["last_run"])
 
+    def test_stop_job_terminates_process_updates_report_and_releases_lock(self):
+        created = backup_manager.create_job(_job_payload(report_slug="stopjob"))
+        job_id = created["job"]["id"]
+        ok, lock_path = backup_manager.acquire_job_lock(job_id)
+        self.assertTrue(ok)
+        backup_manager._update_job_run_state(job_id, "running", time.time())
+        report_path = os.path.join(self.report_dir, "report_stopjob.txt")
+        with open(report_path, "w", encoding="utf-8") as handle:
+            handle.write("=========================================\nINIZIO BACKUP (stopjob): 30/12/2026 10:00:00\n")
+        proc = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(30)"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+        try:
+            backup_manager._register_running_process(job_id, proc)
+            result = backup_manager.stop_job(job_id)
+            self.assertTrue(result["ok"])
+            self.assertEqual(result["status"], "stopped")
+            self.assertIsNotNone(proc.poll())
+            report = open(report_path, "r", encoding="utf-8").read()
+            self.assertRegex(report, r"ESITO: INTERROTTO DALL'UTENTE \(\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}\)")
+            self.assertEqual(backup_manager.get_job(job_id)["last_status"], "stopped")
+            self.assertFalse(backup_manager.is_job_running(job_id))
+            self.assertFalse(os.path.exists(lock_path))
+            self.assertEqual(backup_manager.summarize_report_text(report)["status"], "stopped")
+            missing = backup_manager.stop_job("job-inesistente")
+            self.assertFalse(missing["ok"])
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait(timeout=5)
+            with backup_manager._PROCESS_LOCK:
+                backup_manager._RUNNING_PROCESSES.pop(job_id, None)
+                backup_manager._STOP_REQUESTS.discard(job_id)
+
     def test_worker_error_and_preflight_failure_reports(self):
         created = backup_manager.create_job(_job_payload(report_slug="errjob"))
         job = created["job"]
@@ -590,6 +633,23 @@ class BackupApiTests(BackupManagerTestBase):
                 self._request("POST", f"/api/backups/jobs/{job_id}/run", {})
         self.assertEqual(ctx.exception.code, 409)
 
+        with mock.patch.object(backup_manager, "stop_job", return_value={"ok": True, "status": "stopped"}) as stop_mock:
+            status, data = self._request("POST", f"/api/backups/{job_id}/stop", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(data["ok"])
+        stop_mock.assert_called_once_with(job_id)
+
+        with mock.patch.object(backup_manager, "stop_job", return_value={"ok": True, "status": "stopped"}) as stop_mock:
+            status, data = self._request("POST", f"/api/backups/jobs/{job_id}/stop", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(data["ok"])
+        stop_mock.assert_called_once_with(job_id)
+
+        with mock.patch.object(backup_manager, "stop_job", return_value={"ok": False, "error": "Nessun backup in esecuzione."}):
+            with self.assertRaises(HTTPError) as ctx:
+                self._request("POST", f"/api/backups/{job_id}/stop", {})
+        self.assertEqual(ctx.exception.code, 400)
+
         status, data = self._request("DELETE", f"/api/backups/jobs/{job_id}")
         self.assertEqual(status, 200)
         self.assertTrue(data["ok"])
@@ -616,9 +676,9 @@ class BackupApiTests(BackupManagerTestBase):
         self.assertTrue(data.get("error"))
 
 
-class ReleaseV151DocsTests(unittest.TestCase):
-    def test_version_and_template_v151(self):
-        self.assertEqual(app.APP_VERSION, "1.5.1")
+class ReleaseV152DocsTests(unittest.TestCase):
+    def test_version_and_template_v152(self):
+        self.assertEqual(app.APP_VERSION, "1.5.2")
         html = open(TEMPLATE_PATH, "r", encoding="utf-8").read()
         for marker in (
             "v__APP_VERSION__",
@@ -632,7 +692,20 @@ class ReleaseV151DocsTests(unittest.TestCase):
             "Altri Report (Manutenzione / Sistema)",
             "Report completo",
             "backup-report-modal",
-            "backup-report-grid",
+            "backup-job-card",
+            "backup-job-header",
+            "backup-report-panel",
+            "backup-progress-track",
+            "backup-progress-fill",
+            "backup-metrics-grid",
+            "backup-metric-item",
+            "backup-metric-label",
+            "backup-metric-value",
+            "backup-job-actions",
+            "Ferma",
+            "stopBackupJob",
+            "/stop",
+            "Interrotto",
             "formatBackupReportDate",
             "/api/report_progress",
             "/api/report_read",
@@ -646,6 +719,8 @@ class ReleaseV151DocsTests(unittest.TestCase):
         ):
             self.assertIn(marker, html)
         self.assertNotIn("backup-job-main", html)
+        self.assertNotIn("backup-job-top", html)
+        self.assertNotIn("backup-report-grid", html)
         self.assertNotIn("2. Prepara Script", html)
         self.assertNotIn("showTab('reports', this)", html)
         self.assertNotIn(">4. Report<", html)
@@ -654,18 +729,24 @@ class ReleaseV151DocsTests(unittest.TestCase):
         self.assertNotIn('browse("src", "")', html)
         self.assertNotIn("updateCronFreq();", html)
 
-    def test_readme_and_notes_v151(self):
+    def test_readme_and_notes_v152(self):
         readme = open(README_PATH, "r", encoding="utf-8").read()
         for marker in (
-            "# Service Zima (v1.5.1)",
-            "## Novità della v1.5.1",
-            "**v1.5.1**",
+            "# Service Zima (v1.5.2)",
+            "## Novità della v1.5.2",
+            "### Novità della v1.5.1",
+            "**v1.5.2**",
             "backup_manager.py",
             "2. Crea Backup",
             "backup_jobs.json",
             "backup_scheduler_state.json",
             "Sfoglia cartelle",
             "Cron personalizzato",
+            "Ferma",
+            "stop_job",
+            "/api/backups/<id>/stop",
+            "backup-report-panel",
+            "backup-metrics-grid",
             "/api/backups/jobs",
             "/api/backups/folder-stats",
             "/api/backups/cron-preview",
@@ -674,8 +755,8 @@ class ReleaseV151DocsTests(unittest.TestCase):
         ):
             self.assertIn(marker, readme)
         notes = open(NOTES_PATH, "r", encoding="utf-8").read()
-        self.assertIn("### Versione v1.5.1", notes)
-        self.assertIn('APP_VERSION = "1.5.1"', notes)
+        self.assertIn("### Versione v1.5.2", notes)
+        self.assertIn('APP_VERSION = "1.5.2"', notes)
 
 
 if __name__ == "__main__":

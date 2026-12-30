@@ -442,8 +442,21 @@
   .backup-step { margin-top:18px; padding-top:14px; border-top:1px solid rgba(148,163,184,0.18); }
   .backup-step h3 { margin:0 0 10px; font-size:1rem; }
   .backup-jobs-list { display:grid; gap:12px; }
-  .backup-job-card { border:1px solid rgba(148,163,184,0.32); border-radius:11px; background:#0f172a; padding:14px 16px; display:flex; flex-direction:column; gap:10px; }
-  .backup-job-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .backup-job-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 20px;
+    background: #111827;
+    border: 1px solid #1f2937;
+    border-radius: 12px;
+  }
+  .backup-job-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+  }
   .backup-job-title { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
   .backup-job-title strong { font-size:0.98rem; color:#e2e8f0; overflow-wrap:anywhere; }
   .backup-badge { display:inline-flex; align-items:center; padding:2px 8px; border-radius:999px; border:1px solid rgba(56,189,248,0.35); background:rgba(56,189,248,0.10); color:#7dd3fc; font-size:0.68rem; font-weight:700; letter-spacing:0.2px; white-space:nowrap; }
@@ -456,7 +469,7 @@
   .backup-status-dot.ok { background:var(--success); }
   .backup-status-dot.error { background:var(--danger); }
   .backup-status-dot.running { background:var(--warn); }
-  .backup-job-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .backup-status-dot.stopped { background:#f59e0b; }
   .backup-toggle { display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; color:var(--text); cursor:pointer; white-space:nowrap; }
   .backup-toggle input { width:auto; margin:0; cursor:pointer; }
   .backup-empty { padding:36px 20px; border:1px dashed rgba(148,163,184,0.42); border-radius:11px; text-align:center; background:#0f172a; }
@@ -466,18 +479,64 @@
   .backup-dest-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
   .backup-dest-row input { flex:1 1 280px; min-width:0; }
   .backup-job-info { flex:1 1 320px; min-width:0; display:flex; flex-direction:column; gap:8px; }
-  .backup-report-box { border:1px solid rgba(148,163,184,0.25); border-radius:9px; background:rgba(15,23,42,0.72); padding:10px 12px; display:flex; flex-direction:column; gap:8px; font-size:0.78rem; min-width:0; width:100%; box-sizing:border-box; }
-  .backup-report-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
-  .backup-report-title { font-weight:700; color:#e2e8f0; font-size:0.8rem; }
-  .backup-report-status { font-weight:700; font-size:0.8rem; }
+  .backup-report-panel {
+    width: 100%;
+    background: #0b1120;
+    border: 1px solid #1e293b;
+    border-radius: 10px;
+    padding: 14px 16px;
+    box-sizing: border-box;
+  }
+  .backup-report-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .backup-report-title { font-weight:700; color:#e2e8f0; font-size:0.86rem; }
+  .backup-report-status { font-weight:700; font-size:0.82rem; }
   .backup-report-status.ok { color:var(--success); }
   .backup-report-status.error { color:var(--danger); }
   .backup-report-status.running { color:var(--warn); }
-  .backup-report-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; }
-  .backup-report-cell { display:flex; flex-direction:column; gap:3px; min-width:0; padding:8px 10px; border-radius:8px; background:rgba(30,41,59,0.55); border:1px solid rgba(148,163,184,0.16); }
-  .backup-report-cell span { color:var(--muted); font-size:0.72rem; }
-  .backup-report-cell strong { color:#e2e8f0; font-weight:600; font-size:0.82rem; overflow-wrap:anywhere; }
+  .backup-report-status.stopped { color:#f59e0b; }
   .backup-report-empty { color:var(--muted); font-size:0.78rem; }
+  .backup-progress-track {
+    width: 100%;
+    height: 10px;
+    background: #1e293b;
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 8px 0 12px 0;
+  }
+  .backup-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+    border-radius: 999px;
+    transition: width 0.4s ease;
+  }
+  .backup-metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    width: 100%;
+  }
+  .backup-metric-item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .backup-metric-label {
+    font-size: 11px;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .backup-metric-value {
+    font-size: 14px;
+    font-weight: 600;
+    color: #f1f5f9;
+  }
+  .backup-job-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
   .backup-cron-legend { color:var(--muted); font-size:0.74rem; line-height:1.45; }
   .backup-cron-legend code { color:#93c5fd; background:rgba(15,23,42,0.8); padding:1px 4px; border-radius:4px; }
   .backup-extra-reports { margin-top:16px; border:1px solid rgba(148,163,184,0.25); border-radius:10px; background:#0f172a; padding:10px 14px; }
@@ -488,7 +547,9 @@
   #backup-report-modal-content .ok { color:var(--success); font-weight:600; }
   #backup-report-modal-content .err { color:var(--danger); font-weight:600; }
   #backup-report-modal-content .info { color:#38bdf8; font-weight:600; }
-  @media (max-width: 820px) { .backup-report-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 768px) {
+    .backup-metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   .backup-pill { margin-top:8px; display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:999px; border:1px solid rgba(56,189,248,0.30); background:rgba(56,189,248,0.08); color:#bae6fd; font-size:0.78rem; max-width:100%; word-break:break-all; }
   .backup-disk-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; }
   .backup-disk-card { border:2px solid rgba(148,163,184,0.28); border-radius:10px; background:#0f172a; padding:11px 12px; cursor:pointer; min-width:0; transition:border-color 0.15s, background 0.15s; }
@@ -2293,7 +2354,7 @@ function loadReports(quiet) {
 }
 
 const BACKUP_MODE_LABEL = { backup: "Backup", sync: "Sincronizza", move: "Sposta" };
-const BACKUP_STATUS_LABEL = { ok: "Completato", error: "Errore", running: "In corso", never: "Mai eseguito" };
+const BACKUP_STATUS_LABEL = { ok: "Completato", error: "Errore", running: "In corso", stopped: "Interrotto", never: "Mai eseguito" };
 const BACKUP_DAYS_LABEL = { mon: "Lun", tue: "Mar", wed: "Mer", thu: "Gio", fri: "Ven", sat: "Sab", sun: "Dom" };
 const BACKUP_JS_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const BACKUP_MONTHS_IT = { jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06", jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12" };
@@ -2331,7 +2392,7 @@ function backupScheduleLabel(job) {
 function backupStatusInfo(job) {
   const status = job.status || job.last_status || "never";
   const label = BACKUP_STATUS_LABEL[status] || status;
-  const dotClass = status === "ok" ? "ok" : (status === "error" ? "error" : (status === "running" ? "running" : ""));
+  const dotClass = status === "ok" ? "ok" : (status === "error" ? "error" : (status === "running" ? "running" : (status === "stopped" ? "stopped" : "")));
   return { status, label, dotClass };
 }
 
@@ -2350,29 +2411,68 @@ function loadBackupJobs() {
   });
 }
 
+function backupFormatSpeed(value) {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  const match = text.match(/^([\d.,]+)\s*([kKMGTP]?B\/s)$/);
+  return match ? match[1] + " " + match[2] : text;
+}
+
+function backupProgressHtml(p) {
+  const hasData = !!(p && p.available !== false);
+  const hasPct = hasData && p.percent !== null && p.percent !== undefined;
+  const pct = hasPct ? Math.max(0, Math.min(100, Number(p.percent))) : 0;
+  const copied = hasData ? formatDuplicateSize(p.copied) : "—";
+  const total = hasData && p.total ? "~" + formatDuplicateSize(p.total) : "—";
+  const pctText = hasPct ? pct + "%" : "—";
+  const speed = hasData && p.speed ? backupFormatSpeed(p.speed) : "—";
+  const eta = hasData && p.eta ? p.eta : "—";
+  let note = "";
+  if (!hasData) note = '<div class="backup-report-empty" style="margin-top:8px;">Nessun dato di avanzamento: file .progress assente.</div>';
+  else if (p.fresh === false) note = '<div class="backup-report-empty" style="margin-top:8px;">Ultimo aggiornamento non recente.</div>';
+  return `<div class="backup-report-head">
+      <span class="backup-report-title">Avanzamento live</span>
+      <span class="backup-report-status running">In corso</span>
+    </div>
+    <div class="backup-progress-track"><div class="backup-progress-fill" style="width: ${pct}%"></div></div>
+    <div class="backup-metrics-grid">
+      <div class="backup-metric-item"><span class="backup-metric-label">Copiati</span><span class="backup-metric-value">${escapeHtml(copied)} / ${escapeHtml(total)}</span></div>
+      <div class="backup-metric-item"><span class="backup-metric-label">Avanzamento</span><span class="backup-metric-value">${escapeHtml(pctText)}</span></div>
+      <div class="backup-metric-item"><span class="backup-metric-label">Velocità</span><span class="backup-metric-value">${escapeHtml(speed)}</span></div>
+      <div class="backup-metric-item"><span class="backup-metric-label">Mancano</span><span class="backup-metric-value">${escapeHtml(eta)}</span></div>
+    </div>${note}`;
+}
+
 function backupReportSummaryHtml(job) {
   const s = job.report_summary || null;
-  if (!s || !s.available) return '<span class="backup-report-empty">Nessun report disponibile per questo job.</span>';
-  const status = s.status || "unknown";
+  if (!s || !s.available) {
+    return `<div class="backup-report-head">
+        <span class="backup-report-title">Report</span>
+        <span class="backup-report-status unknown">Nessun dato</span>
+      </div>
+      <span class="backup-report-empty">Nessun report disponibile per questo job.</span>`;
+  }
+  const status = s.status || job.status || "unknown";
   const label = BACKUP_STATUS_LABEL[status] || "Esito sconosciuto";
   const finished = formatBackupReportDate(s.finished_at) || formatBackupReportDate(s.started_at);
   const cells = [
     ["Dimensione totale", s.total_size || "—"],
     ["File trasferiti", s.transferred_files || "—"],
-    ["Velocità", s.speed || "—"],
+    ["Velocità", s.speed ? backupFormatSpeed(s.speed) : "—"],
     ["Data/ora esito", finished || "—"],
   ];
-  const grid = cells.map(cell => `<div class="backup-report-cell"><span>${escapeHtml(cell[0])}</span><strong>${escapeHtml(cell[1])}</strong></div>`).join("");
-  return `<div class="backup-report-status ${escapeHtml(status)}">${escapeHtml(label)}</div><div class="backup-report-grid">${grid}</div>`;
+  const grid = cells.map(cell => `<div class="backup-metric-item"><span class="backup-metric-label">${escapeHtml(cell[0])}</span><span class="backup-metric-value">${escapeHtml(cell[1])}</span></div>`).join("");
+  return `<div class="backup-report-head">
+      <span class="backup-report-title">Report</span>
+      <span class="backup-report-status ${escapeHtml(status)}">${escapeHtml(label)}</span>
+    </div>
+    <div class="backup-metrics-grid">${grid}</div>`;
 }
 
 function backupJobReportBox(job, running) {
   const id = escapeHtml(job.id);
-  const body = running ? '<span class="backup-report-empty">Lettura avanzamento...</span>' : backupReportSummaryHtml(job);
-  return `<div class="backup-report-box">
-    <div class="backup-report-head">
-      <span class="backup-report-title">Report</span>
-    </div>
+  const body = running ? backupProgressHtml(null) : backupReportSummaryHtml(job);
+  return `<div class="backup-report-panel">
     <div id="backup-report-body-${id}" class="backup-report-body">${body}</div>
   </div>`;
 }
@@ -2395,7 +2495,7 @@ function renderBackupJobs() {
     const dest = job.dest_path || ((job.dest_disk || "") + "/" + (job.dest_subpath || ""));
     const reportFile = escapeHtml(job.report_file || ("report_" + (job.report_slug || "") + ".txt"));
     return `<div class="backup-job-card" data-job-id="${id}">
-      <div class="backup-job-top">
+      <div class="backup-job-header">
         <div class="backup-job-info">
           <div class="backup-job-title">
             <strong>${escapeHtml(job.name)}</strong>
@@ -2416,6 +2516,7 @@ function renderBackupJobs() {
       ${backupJobReportBox(job, running)}
       <div class="backup-job-actions">
         <button class="btn btn-sm btn-success" onclick="runBackupJob('${id}')" ${running ? "disabled" : ""}>${running ? "In corso..." : "Esegui ora"}</button>
+        ${running ? `<button class="btn btn-sm btn-danger" onclick="stopBackupJob('${id}')" title="Interrompi il backup in corso">Ferma</button>` : ""}
         <button class="btn btn-sm btn-outline" data-report-file="${reportFile}" onclick="openBackupReportModal(this.dataset.reportFile)" title="Apri il report completo">Report completo</button>
         <button class="btn btn-sm btn-outline" onclick="editBackupJob('${id}')">Modifica</button>
         <button class="btn btn-sm btn-danger" onclick="deleteBackupJob('${id}')">Elimina</button>
@@ -2427,23 +2528,7 @@ function renderBackupJobs() {
 function renderJobProgress(jobId, p) {
   const body = document.getElementById("backup-report-body-" + jobId);
   if (!body) return;
-  if (!p) {
-    body.innerHTML = '<span class="backup-report-empty">Nessun dato di avanzamento disponibile.</span>';
-    return;
-  }
-  if (p.available === false) {
-    body.innerHTML = '<div class="rp-bar indeterminate"><span></span></div><span class="backup-report-empty">Nessun dato di avanzamento: file .progress assente.</span>';
-    return;
-  }
-  const hasPct = p.percent !== null && p.percent !== undefined;
-  const total = p.total ? "~" + formatDuplicateSize(p.total) : "?";
-  let html = `<div class="rp-bar${hasPct ? "" : " indeterminate"}"><span style="${hasPct ? "width:" + Math.min(100, Number(p.percent)) + "%" : ""}"></span></div>`;
-  html += `<div class="rp-line"><span>Copiati</span><strong>${formatDuplicateSize(p.copied)} / ${total}</strong></div>`;
-  if (hasPct) html += `<div class="rp-line"><span>Avanzamento</span><strong>${escapeHtml(String(p.percent))}%</strong></div>`;
-  if (p.speed) html += `<div class="rp-line"><span>Velocità</span><strong>${escapeHtml(p.speed)}</strong></div>`;
-  if (p.eta) html += `<div class="rp-line"><span>Mancano</span><strong>${escapeHtml(p.eta)}</strong></div>`;
-  if (p.fresh === false) html += '<span class="backup-report-empty">Ultimo aggiornamento non recente.</span>';
-  body.innerHTML = html;
+  body.innerHTML = backupProgressHtml(p);
 }
 
 function pollBackupProgress(job) {
@@ -2888,6 +2973,17 @@ function runBackupJob(id) {
     .then(r => r.json().then(d => ({status: r.status, data: d})))
     .then(({data}) => {
       if (!data || !data.ok) alert((data && data.error) || "Avvio non riuscito.");
+      loadBackupJobs();
+    })
+    .catch(e => alert("Errore: " + (e.message || e)));
+}
+
+function stopBackupJob(id) {
+  if (!confirm("Fermare il backup in corso?")) return;
+  fetch("/api/backups/" + encodeURIComponent(id) + "/stop", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"})
+    .then(r => r.json().then(d => ({status: r.status, data: d})))
+    .then(({data}) => {
+      if (!data || !data.ok) alert((data && data.error) || "Arresto non riuscito.");
       loadBackupJobs();
     })
     .catch(e => alert("Errore: " + (e.message || e)));
