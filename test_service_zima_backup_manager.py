@@ -8,6 +8,7 @@ import time
 import unittest
 from unittest import mock
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -234,6 +235,72 @@ class ScheduleTests(BackupManagerTestBase):
             self.assertEqual(backup_manager.scheduler_tick({}, before, after, jobs=[job]), [])
         start_mock.assert_not_called()
 
+    def test_cron_parser_validates_and_supports_lists_ranges_steps(self):
+        parsed = backup_manager.parse_cron_expression("0 */6 * * *")
+        self.assertEqual(parsed["minute"], {0})
+        self.assertEqual(parsed["hour"], {0, 6, 12, 18})
+        self.assertEqual(parsed["dom"], set(range(1, 32)))
+        self.assertEqual(parsed["month"], set(range(1, 13)))
+        self.assertEqual(parsed["dow"], set(range(7)))
+
+        parsed2 = backup_manager.parse_cron_expression("0 3 * * 1,3,5")
+        self.assertEqual(parsed2["dow"], {1, 3, 5})
+        parsed3 = backup_manager.parse_cron_expression("10-20/5 2-4 * * 0,7")
+        self.assertEqual(parsed3["minute"], {10, 15, 20})
+        self.assertEqual(parsed3["hour"], {2, 3, 4})
+        self.assertEqual(parsed3["dow"], {0})
+        self.assertEqual(backup_manager.normalize_cron_expression("  0   */6 * * * "), "0 */6 * * *")
+
+        for bad in ("", "* * * *", "60 * * * *", "* 24 * * *", "* * 0 * *",
+                    "* * * 13 *", "* * * * 8", "*/0 * * * *", "a * * * *", "5-2 * * * *"):
+            self.assertFalse(backup_manager.is_valid_cron_expression(bad))
+            with self.assertRaises(ValueError):
+                backup_manager.parse_cron_expression(bad)
+
+        self.assertFalse(backup_manager.create_job(_job_payload(schedule_type="cron", schedule_cron="bad"))["ok"])
+        created = backup_manager.create_job(_job_payload(schedule_type="cron", schedule_cron="0 */6 * * *"))
+        self.assertTrue(created["ok"])
+        self.assertEqual(created["job"]["schedule_type"], "cron")
+        self.assertEqual(created["job"]["schedule_cron"], "0 */6 * * *")
+
+    def test_cron_next_runs_due_candidate_and_scheduler(self):
+        now = self._ts(2026, 12, 30, 10, 0, 0)
+        job = backup_manager.normalize_job_payload(_job_payload(
+            schedule_type="cron", schedule_cron="0 */6 * * *"))[0]
+        job["id"] = "cron1"
+        runs = backup_manager.next_run_times(job, 3, now_ts=now)
+        self.assertEqual(runs, ["2026-12-30 12:00", "2026-12-30 18:00", "2026-12-31 00:00"])
+
+        weekly_cron = backup_manager.normalize_job_payload(_job_payload(
+            schedule_type="cron", schedule_cron="0 3 * * 1,3,5"))[0]
+        runs = backup_manager.next_run_times(weekly_cron, 3, now_ts=now)
+        self.assertEqual(runs[0], "2027-01-01 03:00")
+        self.assertEqual(len(runs), 3)
+
+        manual = backup_manager.normalize_job_payload(_job_payload(schedule_type="manual"))[0]
+        self.assertEqual(backup_manager.next_run_times(manual, 3, now_ts=now), [])
+
+        before = self._ts(2026, 12, 30, 11, 59, 0)
+        after = self._ts(2026, 12, 30, 12, 0, 30)
+        due = backup_manager.find_due_candidate(job, before, after, None)
+        self.assertIsNotNone(due)
+        self.assertEqual(due[0], "2026-12-30")
+        self.assertEqual(due[1], self._ts(2026, 12, 30, 12, 0, 0))
+        self.assertIsNone(backup_manager.find_due_candidate(job, before, after, None, due[1]))
+        # fuori finestra: nessuna occorrenza dovuta
+        self.assertIsNone(backup_manager.find_due_candidate(job, after, after + 5, None))
+
+        state = {}
+        with mock.patch.object(backup_manager, "start_job", return_value={"ok": True}) as start_mock:
+            fired = backup_manager.scheduler_tick(state, before, after, jobs=[job])
+        self.assertEqual(len(fired), 1)
+        start_mock.assert_called_once_with("cron1", manual=False)
+        self.assertEqual(state["jobs"]["cron1"]["last_date"], "2026-12-30")
+        self.assertEqual(state["jobs"]["cron1"]["last_fired_ts"], int(due[1]))
+        with mock.patch.object(backup_manager, "start_job", return_value={"ok": True}) as start_mock:
+            self.assertEqual(backup_manager.scheduler_tick(state, before, after, jobs=[job]), [])
+        start_mock.assert_not_called()
+
 
 class LockAndPreflightTests(BackupManagerTestBase):
     def test_job_lock_is_atomic_and_cleans_stale(self):
@@ -433,6 +500,46 @@ class FolderStatsAndWorkerTests(BackupManagerTestBase):
         self.assertIn("ESITO: DISCO NON MONTATO O CARTELLA ASSENTE", report)
 
 
+class ReportSummaryTests(BackupManagerTestBase):
+    def test_summarize_report_text_and_file(self):
+        text = (
+            "=========================================\n"
+            "INIZIO BACKUP (testjob): Wed Dec 30 02:00:00 CET 2026\n"
+            "Number of files: 12 (reg: 10, dir: 2)\n"
+            "Number of regular files transferred: 10\n"
+            "Total file size: 1.50G bytes\n"
+            "Total transferred file size: 250.00M bytes\n"
+            "ESITO: COMPLETATO CON SUCCESSO (Wed Dec 30 02:05:00 CET 2026)\n"
+        )
+        summary = backup_manager.summarize_report_text(text)
+        self.assertTrue(summary["available"])
+        self.assertEqual(summary["status"], "ok")
+        self.assertEqual(summary["total_size"], "1.50G bytes")
+        self.assertEqual(summary["transferred_files"], "10")
+        self.assertEqual(summary["transferred_size"], "250.00M bytes")
+        self.assertIn("Wed Dec 30 02:05:00 CET 2026", summary["finished_at"])
+        self.assertIn("Wed Dec 30 02:00:00 CET 2026", summary["started_at"])
+
+        running = backup_manager.summarize_report_text("INIZIO BACKUP (x): date\nNumber of files: 2 (reg: 2)\n")
+        self.assertEqual(running["status"], "running")
+        error = backup_manager.summarize_report_text(
+            "INIZIO BACKUP (x): date\nESITO: ERRORE DURANTE L OPERAZIONE (today)\n")
+        self.assertEqual(error["status"], "error")
+
+        report_path = os.path.join(self.report_dir, "report_testjob.txt")
+        with open(report_path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        progress_path = os.path.join(self.report_dir, "report_testjob.progress")
+        with open(progress_path, "w", encoding="utf-8") as handle:
+            handle.write("START BACKUP /src /dst\n1.2G  64%  70.21MB/s  0:21:30\n")
+        summary_file = backup_manager.summarize_report("testjob")
+        self.assertTrue(summary_file["available"])
+        self.assertEqual(summary_file["file"], "report_testjob.txt")
+        self.assertEqual(summary_file["speed"], "70.21MB/s")
+        self.assertEqual(summary_file["eta"], "0:21:30")
+        self.assertFalse(backup_manager.summarize_report("assente")["available"])
+
+
 class BackupApiTests(BackupManagerTestBase):
     def setUp(self):
         super().setUp()
@@ -459,6 +566,9 @@ class BackupApiTests(BackupManagerTestBase):
         status, data = self._request("GET", "/api/backups/jobs")
         self.assertEqual(status, 200)
         self.assertEqual(len(data["jobs"]), 4)
+        for job in data["jobs"]:
+            self.assertIn("report_file", job)
+            self.assertIn("report_summary", job)
 
         status, data = self._request("POST", "/api/backups/jobs", _job_payload())
         self.assertEqual(status, 200)
@@ -492,10 +602,22 @@ class BackupApiTests(BackupManagerTestBase):
                           headers={"Origin": "http://evil.example"})
         self.assertEqual(ctx.exception.code, 403)
 
+    def test_cron_preview_endpoint(self):
+        status, data = self._request("GET", "/api/backups/cron-preview?expr=" + quote("0 */6 * * *"))
+        self.assertEqual(status, 200)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["expr"], "0 */6 * * *")
+        self.assertEqual(len(data["next_runs"]), 3)
+        status, data = self._request("GET", "/api/backups/cron-preview?expr=" + quote("0 */6 * *"))
+        self.assertEqual(status, 200)
+        self.assertFalse(data["ok"])
+        self.assertEqual(data["next_runs"], [])
+        self.assertTrue(data.get("error"))
 
-class ReleaseV150DocsTests(unittest.TestCase):
-    def test_version_and_template_v150(self):
-        self.assertEqual(app.APP_VERSION, "1.5.0")
+
+class ReleaseV151DocsTests(unittest.TestCase):
+    def test_version_and_template_v151(self):
+        self.assertEqual(app.APP_VERSION, "1.5.1")
         html = open(TEMPLATE_PATH, "r", encoding="utf-8").read()
         for marker in (
             "v__APP_VERSION__",
@@ -503,34 +625,53 @@ class ReleaseV150DocsTests(unittest.TestCase):
             "I miei Backup (Jobs)",
             "+ Nuovo Backup",
             "Scegli questa cartella",
+            "Sfoglia cartelle...",
+            "Cron personalizzato",
+            "backup-schedule-cron",
+            "Altri Report (Manutenzione / Sistema)",
+            "Report completo",
+            "backup-report-modal",
+            "/api/report_progress",
+            "/api/report_read",
             "Pre-Backup Database Docker (pg_dumpall)",
             "/api/backups/jobs",
             "/api/backups/folder-stats",
+            "/api/backups/cron-preview",
+            ">4. Cestini<",
+            ">5. Post-Installazione &amp; Tuning<",
+            ">6. File duplicati<",
         ):
             self.assertIn(marker, html)
         self.assertNotIn("2. Prepara Script", html)
+        self.assertNotIn("showTab('reports', this)", html)
+        self.assertNotIn(">4. Report<", html)
+        self.assertNotIn(">7. File duplicati<", html)
         # La vecchia scheda 2 rimossa non deve essere inizializzata al caricamento pagina.
         self.assertNotIn('browse("src", "")', html)
         self.assertNotIn("updateCronFreq();", html)
 
-    def test_readme_and_notes_v150(self):
+    def test_readme_and_notes_v151(self):
         readme = open(README_PATH, "r", encoding="utf-8").read()
         for marker in (
-            "# Service Zima (v1.5.0)",
-            "## Novità della v1.5.0",
-            "**v1.5.0**",
+            "# Service Zima (v1.5.1)",
+            "## Novità della v1.5.1",
+            "**v1.5.1**",
             "backup_manager.py",
             "2. Crea Backup",
             "backup_jobs.json",
             "backup_scheduler_state.json",
+            "Sfoglia cartelle",
+            "Cron personalizzato",
             "/api/backups/jobs",
             "/api/backups/folder-stats",
+            "/api/backups/cron-preview",
+            "Altri Report (Manutenzione / Sistema)",
             "test_service_zima_backup_manager.py",
         ):
             self.assertIn(marker, readme)
         notes = open(NOTES_PATH, "r", encoding="utf-8").read()
-        self.assertIn("### Versione v1.5.0", notes)
-        self.assertIn('APP_VERSION = "1.5.0"', notes)
+        self.assertIn("### Versione v1.5.1", notes)
+        self.assertIn('APP_VERSION = "1.5.1"', notes)
 
 
 if __name__ == "__main__":

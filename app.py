@@ -67,7 +67,7 @@ def ensure_app_directories():
 ensure_app_directories()
 
 PORT = _env_int("PORT", 8095)
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.5.1"
 MAX_POST_BYTES = 5 * 1024 * 1024
 PANEL_USER = os.environ.get("PANEL_USER", "admin")
 PANEL_PASS = os.environ.get("PANEL_PASS", "")
@@ -3998,6 +3998,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
             })
         if parsed.path == "/api/backups/folder-stats":
             return self.send_json(backup_manager.folder_stats((qs.get("path") or [""])[0]))
+        if parsed.path == "/api/backups/cron-preview":
+            expr = (qs.get("expr") or [""])[0]
+            try:
+                normalized = backup_manager.normalize_cron_expression(expr)
+            except ValueError as exc:
+                return self.send_json({"ok": False, "error": str(exc), "next_runs": []})
+            preview_job = {
+                "schedule_type": "cron",
+                "schedule_cron": normalized,
+                "schedule_time": "03:00",
+                "schedule_days": [],
+                "enabled": True,
+            }
+            return self.send_json({
+                "ok": True,
+                "expr": normalized,
+                "next_runs": backup_manager.next_run_times(preview_job, 3),
+            })
 
         if parsed.path == "/":
             self.send_response(200)
@@ -4217,10 +4235,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif parsed.path == "/api/report_read":
             fname = os.path.basename(qs.get("file", [""])[0])
             fpath = os.path.join(storage.get_report_dir(), fname)
+            full = (qs.get("full", ["0"])[0] or "").strip().lower() in ("1", "true", "yes", "si")
             content = "File non trovato."
             if os.path.isfile(fpath):
                 with open(fpath, "r", encoding="utf-8", errors="replace") as f:
-                    content = "".join(deque(f, maxlen=250))
+                    if full:
+                        content = f.read()
+                    else:
+                        content = "".join(deque(f, maxlen=250))
             self.send_json({"content": content})
 
         elif parsed.path == "/api/gpu":

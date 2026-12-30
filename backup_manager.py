@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-Modulo backup_manager.py per service_zima (v1.5.0).
+Modulo backup_manager.py per service_zima (v1.5.1).
 
 Gestore di backup autonomo basato su rsync (file sempre in chiaro):
 - persistenza dei job in stato/backup_jobs.json
 - scheduler interno con stato in stato/backup_scheduler_state.json
+- pianificazione daily/weekly/cron a 5 campi/manual
 - esecuzione asincrona con lock atomico per job
 - pre-backup database Docker tramite pg_dumpall + gzip
-- compatibilita' totale con i report letti dalla scheda 4. Report
+- riepilogo sintetico dei report per le card job
 """
 
 import datetime
@@ -52,7 +53,7 @@ MODE_OPTS = {
     "sync": ["-rht", "--stats", "--modify-window=1", "--delete"],
     "move": ["-rht", "--stats", "--modify-window=1", "--remove-source-files"],
 }
-VALID_SCHEDULE_TYPES = ("daily", "weekly", "manual")
+VALID_SCHEDULE_TYPES = ("daily", "weekly", "cron", "manual")
 VALID_STATUSES = ("ok", "error", "running", "never")
 
 WEEKDAY_INDEX = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
@@ -236,6 +237,7 @@ def _default_job():
         "schedule_type": "daily",
         "schedule_time": "03:00",
         "schedule_days": [],
+        "schedule_cron": "",
         "exclude_patterns": [],
         "pre_backup_db": {
             "enabled": False,
@@ -348,7 +350,7 @@ def normalize_job_payload(payload, base=None, keep_id=False):
 
     schedule_type = str(payload.get("schedule_type", job.get("schedule_type", "daily")) or "daily").strip().lower()
     if schedule_type not in VALID_SCHEDULE_TYPES:
-        errors.append("Pianificazione non valida (daily, weekly, manual).")
+        errors.append("Pianificazione non valida (daily, weekly, cron, manual).")
         schedule_type = "daily"
     job["schedule_type"] = schedule_type
 
@@ -357,6 +359,21 @@ def normalize_job_payload(payload, base=None, keep_id=False):
         errors.append("Orario non valido: usa il formato HH:MM.")
         schedule_time = "03:00"
     job["schedule_time"] = schedule_time
+
+    raw_cron = str(payload.get("schedule_cron", job.get("schedule_cron", "")) or "").strip()
+    if schedule_type == "cron":
+        try:
+            job["schedule_cron"] = normalize_cron_expression(raw_cron)
+        except ValueError as exc:
+            errors.append(f"Espressione cron non valida: {exc}")
+            job["schedule_cron"] = raw_cron[:120]
+    elif raw_cron:
+        try:
+            job["schedule_cron"] = normalize_cron_expression(raw_cron)
+        except ValueError:
+            job["schedule_cron"] = ""
+    else:
+        job["schedule_cron"] = ""
 
     raw_days = payload.get("schedule_days", job.get("schedule_days", []))
     if isinstance(raw_days, str):
@@ -681,8 +698,101 @@ def _update_job_run_state(job_id, status, run_ts=None):
 
 
 # ---------------------------------------------------------------------------
-# Pianificazione
+# Pianificazione (daily / weekly / cron 5 campi / manual)
 # ---------------------------------------------------------------------------
+
+def _parse_cron_field(field, min_val, max_val, allow_sunday_seven=False):
+    """Converte un campo cron in set di interi (supporta *, liste, intervalli, step)."""
+    text = str(field or "").strip()
+    if not text:
+        raise ValueError("campo vuoto")
+    values = set()
+    for part in text.split(","):
+        part = part.strip()
+        if not part:
+            raise ValueError(f"lista non valida in '{text}'")
+        if "/" in part:
+            base, _, step_text = part.partition("/")
+            if not step_text.isdigit() or int(step_text) <= 0:
+                raise ValueError(f"step non valido in '{part}'")
+            step = int(step_text)
+        else:
+            base, step = part, 1
+        if base == "*":
+            start, end = min_val, max_val
+        elif "-" in base:
+            left, _, right = base.partition("-")
+            if not (left.isdigit() and right.isdigit()):
+                raise ValueError(f"intervallo non valido in '{part}'")
+            start, end = int(left), int(right)
+        else:
+            if not base.isdigit():
+                raise ValueError(f"valore non valido in '{part}'")
+            start = int(base)
+            end = max_val if "/" in part else start
+        if start < min_val or end > max_val or start > end:
+            raise ValueError(f"valore fuori intervallo in '{part}'")
+        for value in range(start, end + 1, step):
+            if allow_sunday_seven and value == 7:
+                values.add(0)
+            else:
+                values.add(value)
+    if not values:
+        raise ValueError(f"campo vuoto in '{text}'")
+    return values
+
+
+def parse_cron_expression(expr):
+    """Valida e interpreta un'espressione cron standard a 5 campi.
+
+    Campi: minuto (0-59) ora (0-23) giorno_mese (1-31) mese (1-12) giorno_settimana (0-6, 7=domenica).
+    Supporta '*', numeri, liste con ',', intervalli con '-' e step '/N'.
+    """
+    text = " ".join(str(expr or "").strip().split())
+    parts = text.split(" ") if text else []
+    if len(parts) != 5:
+        raise ValueError("servono 5 campi (min ora giorno mese sett)")
+    minute = _parse_cron_field(parts[0], 0, 59)
+    hour = _parse_cron_field(parts[1], 0, 23)
+    dom = _parse_cron_field(parts[2], 1, 31)
+    month = _parse_cron_field(parts[3], 1, 12)
+    dow = _parse_cron_field(parts[4], 0, 7, allow_sunday_seven=True)
+    return {
+        "expr": text,
+        "minute": minute,
+        "hour": hour,
+        "dom": dom,
+        "month": month,
+        "dow": dow,
+        "dom_wildcard": parts[2].strip() == "*",
+        "dow_wildcard": parts[4].strip() == "*",
+    }
+
+
+def normalize_cron_expression(expr):
+    """Ritorna l'espressione cron normalizzata (spazi singoli) o solleva ValueError."""
+    return parse_cron_expression(expr)["expr"]
+
+
+def is_valid_cron_expression(expr):
+    try:
+        parse_cron_expression(expr)
+        return True
+    except ValueError:
+        return False
+
+
+def _cron_day_matches(parsed, day):
+    dom_ok = day.day in parsed["dom"]
+    dow_ok = ((day.weekday() + 1) % 7) in parsed["dow"]  # Python lun=0 -> cron dom=0
+    if parsed["dom_wildcard"] and parsed["dow_wildcard"]:
+        return True
+    if parsed["dom_wildcard"]:
+        return dow_ok
+    if parsed["dow_wildcard"]:
+        return dom_ok
+    return dom_ok or dow_ok
+
 
 def job_weekdays(job):
     schedule_type = job.get("schedule_type")
@@ -695,7 +805,35 @@ def job_weekdays(job):
 
 def next_run_times(job, count=3, now_ts=None):
     """Prossime `count` esecuzioni pianificate (lista di 'YYYY-MM-DD HH:MM')."""
-    if job.get("schedule_type") not in ("daily", "weekly"):
+    schedule_type = job.get("schedule_type")
+    now_ts = time.time() if now_ts is None else now_ts
+    if schedule_type == "cron":
+        try:
+            parsed = parse_cron_expression(job.get("schedule_cron"))
+        except ValueError:
+            return []
+        results = []
+        base_dt = datetime.datetime.fromtimestamp(now_ts)
+        start_date = base_dt.date()
+        hours = sorted(parsed["hour"])
+        minutes = sorted(parsed["minute"])
+        for offset in range(0, 366 * 5 + 1):
+            day = start_date + datetime.timedelta(days=offset)
+            if day.month not in parsed["month"] or not _cron_day_matches(parsed, day):
+                continue
+            for hh in hours:
+                if offset == 0 and hh < base_dt.hour:
+                    continue
+                for mm in minutes:
+                    if offset == 0 and (hh < base_dt.hour or (hh == base_dt.hour and mm < base_dt.minute)):
+                        continue
+                    cand_ts = time.mktime((day.year, day.month, day.day, hh, mm, 0, 0, 0, -1))
+                    if cand_ts > now_ts:
+                        results.append(time.strftime("%Y-%m-%d %H:%M", time.localtime(cand_ts)))
+                        if len(results) >= count:
+                            return results
+        return results
+    if schedule_type not in ("daily", "weekly"):
         return []
     weekdays = job_weekdays(job)
     if not weekdays:
@@ -704,7 +842,6 @@ def next_run_times(job, count=3, now_ts=None):
         hh, mm = (int(part) for part in str(job.get("schedule_time", "03:00")).split(":"))
     except (TypeError, ValueError):
         return []
-    now_ts = time.time() if now_ts is None else now_ts
     base_date = datetime.datetime.fromtimestamp(now_ts).date()
     results = []
     for offset in range(0, 400):
@@ -719,10 +856,37 @@ def next_run_times(job, count=3, now_ts=None):
     return results
 
 
-def find_due_candidate(job, window_start, now_ts, last_date=None):
+def find_due_candidate(job, window_start, now_ts, last_date=None, last_ts=None):
     """Restituisce (data, timestamp) dell'occorrenza pianificata in (window_start, now_ts]."""
-    if job.get("schedule_type") not in ("daily", "weekly") or not job.get("enabled"):
+    schedule_type = job.get("schedule_type")
+    if schedule_type not in ("daily", "weekly", "cron") or not job.get("enabled"):
         return None
+    if schedule_type == "cron":
+        try:
+            parsed = parse_cron_expression(job.get("schedule_cron"))
+        except ValueError:
+            return None
+        start_dt = datetime.datetime.fromtimestamp(window_start).date()
+        end_dt = datetime.datetime.fromtimestamp(now_ts).date()
+        if (end_dt - start_dt).days > 62:
+            start_dt = end_dt - datetime.timedelta(days=8)
+        hours = sorted(parsed["hour"])
+        minutes = sorted(parsed["minute"])
+        best = None
+        day = start_dt
+        while day <= end_dt:
+            if day.month in parsed["month"] and _cron_day_matches(parsed, day):
+                for hh in hours:
+                    for mm in minutes:
+                        cand_ts = time.mktime((day.year, day.month, day.day, hh, mm, 0, 0, 0, -1))
+                        if not (window_start < cand_ts <= now_ts):
+                            continue
+                        if last_ts is not None and cand_ts <= last_ts:
+                            continue
+                        if best is None or cand_ts < best[1]:
+                            best = (day.strftime("%Y-%m-%d"), cand_ts)
+            day += datetime.timedelta(days=1)
+        return best
     weekdays = job_weekdays(job)
     if not weekdays:
         return None
@@ -777,12 +941,16 @@ def scheduler_tick(state, window_start, now_ts=None, jobs=None):
             continue
         entry = jobs_state.get(job_id)
         last_date = entry.get("last_date") if isinstance(entry, dict) else None
-        due = find_due_candidate(job, window_start, now_ts, last_date)
+        last_fired_ts = entry.get("last_fired_ts") if isinstance(entry, dict) else None
+        due = find_due_candidate(job, window_start, now_ts, last_date, last_fired_ts)
         if not due:
             continue
-        date_str, _ = due
+        date_str, cand_ts = due
         result = start_job(job_id, manual=False)
-        jobs_state[job_id] = {"last_date": date_str, "last_ts": int(now_ts)}
+        new_entry = {"last_date": date_str, "last_ts": int(now_ts)}
+        if job.get("schedule_type") == "cron":
+            new_entry["last_fired_ts"] = int(cand_ts)
+        jobs_state[job_id] = new_entry
         changed = True
         fired.append((job_id, result))
     if changed:
@@ -1313,8 +1481,134 @@ def start_job(job_id, manual=False):
 
 
 # ---------------------------------------------------------------------------
-# Viste API e statistiche cartella
+# Riepilogo report e viste API
 # ---------------------------------------------------------------------------
+
+_REPORT_START_PREFIXES = ("INIZIO BACKUP", "INIZIO SINCRONIZZA", "INIZIO SPOSTA")
+_REPORT_TOTAL_SIZE_RE = re.compile(r"^\s*Total file size:\s*(.+?)\s*$", re.I)
+_REPORT_TRANSF_FILES_RE = re.compile(r"^\s*Number of regular files transferred:\s*(.+?)\s*$", re.I)
+_REPORT_FILES_RE = re.compile(r"^\s*Number of files:\s*([^\(]+?)(?:\s*\(.*)?\s*$", re.I)
+_REPORT_TRANSF_SIZE_RE = re.compile(r"^\s*Total transferred file size:\s*(.+?)\s*$", re.I)
+_REPORT_SPEED_RE = re.compile(r"([\d.,]+\s*[kKMGTP]?B/s)")
+_REPORT_PROGRESS_TAIL_RE = re.compile(r"^\s*[\d.,]+\s*[kKMGTP]?B?\s+\d+%\s+([\d.,]+\s*[kKMGTP]?B/s)\s+(\d+:\d+:\d+)")
+
+
+def _empty_report_summary():
+    return {
+        "available": False,
+        "status": "unknown",
+        "started_at": "",
+        "outcome": "",
+        "finished_at": "",
+        "total_size": "",
+        "transferred_files": "",
+        "transferred_size": "",
+        "speed": "",
+        "eta": "",
+    }
+
+
+def parse_progress_speed(text):
+    """Estrae (velocità, eta) dall'ultima riga di progresso rsync nel testo."""
+    speed = eta = ""
+    for part in str(text or "").replace("\r", "\n").splitlines():
+        match = _REPORT_PROGRESS_TAIL_RE.match(part.strip())
+        if match:
+            speed, eta = match.group(1), match.group(2)
+    return speed, eta
+
+
+def summarize_report_text(text):
+    """Estrae il riepilogo sintetico dell'ultimo blocco di report_<slug>.txt."""
+    result = _empty_report_summary()
+    lines = [line.rstrip() for line in str(text or "").replace("\r", "\n").splitlines() if line.strip()]
+    if not lines:
+        return result
+    result["available"] = True
+    start_idx = None
+    for idx, line in enumerate(lines):
+        if line.strip().upper().startswith(_REPORT_START_PREFIXES):
+            start_idx = idx
+    block = lines[start_idx:] if start_idx is not None else lines
+    if start_idx is not None:
+        result["started_at"] = re.sub(
+            r"^INIZIO\s+[A-Za-z]+\s*\([^)]*\):\s*", "", block[0].strip(), flags=re.I
+        ).strip()
+    outcome_found = False
+    for line in block:
+        stripped = line.strip()
+        upper = stripped.upper()
+        if upper.startswith("ESITO:"):
+            outcome_found = True
+            result["outcome"] = stripped
+            match = re.search(r"\(([^()]*)\)\s*$", stripped)
+            if match:
+                result["finished_at"] = match.group(1).strip()
+            if "SUCCESSO" in upper:
+                result["status"] = "ok"
+            elif "ERRORE" in upper or "NON MONTAT" in upper:
+                result["status"] = "error"
+            else:
+                result["status"] = "unknown"
+        match = _REPORT_TOTAL_SIZE_RE.match(stripped)
+        if match:
+            result["total_size"] = match.group(1).strip()
+        match = _REPORT_TRANSF_FILES_RE.match(stripped)
+        if match:
+            result["transferred_files"] = match.group(1).strip()
+        else:
+            match = _REPORT_FILES_RE.match(stripped)
+            if match and not result["transferred_files"]:
+                result["transferred_files"] = match.group(1).strip()
+        match = _REPORT_TRANSF_SIZE_RE.match(stripped)
+        if match:
+            result["transferred_size"] = match.group(1).strip()
+        speeds = _REPORT_SPEED_RE.findall(stripped)
+        if speeds:
+            result["speed"] = speeds[-1]
+    if not outcome_found and start_idx is not None:
+        result["status"] = "running"
+    return result
+
+
+def summarize_report(slug, report_dir=None):
+    """Riepilogo dell'ultimo report del job (testo + eventuale velocita' dal .progress)."""
+    directory = report_dir or get_report_dir()
+    safe_slug = sanitize_slug(slug or "backup", "backup")
+    file_name = f"report_{safe_slug}.txt"
+    report_path = os.path.join(directory, file_name)
+    result = _empty_report_summary()
+    result["file"] = file_name
+    try:
+        size = os.path.getsize(report_path)
+        with open(report_path, "rb") as handle:
+            if size > 65536:
+                handle.seek(size - 65536)
+                raw = handle.read().decode("utf-8", "replace")
+                if "\n" in raw:
+                    raw = raw.split("\n", 1)[1]
+            else:
+                raw = handle.read().decode("utf-8", "replace")
+        result = summarize_report_text(raw)
+        result["file"] = file_name
+    except OSError:
+        return result
+    progress_path = os.path.join(directory, f"report_{safe_slug}.progress")
+    try:
+        psize = os.path.getsize(progress_path)
+        with open(progress_path, "rb") as handle:
+            if psize > 8192:
+                handle.seek(psize - 8192)
+            ptext = handle.read().decode("utf-8", "replace")
+        speed, eta = parse_progress_speed(ptext)
+        if speed and not result.get("speed"):
+            result["speed"] = speed
+        if eta and not result.get("eta"):
+            result["eta"] = eta
+    except OSError:
+        pass
+    return result
+
 
 def job_public_view(job, report_status_fn=None):
     item = dict(job)
@@ -1332,6 +1626,12 @@ def job_public_view(job, report_status_fn=None):
         except Exception:
             live_status = None
     item["live_status"] = live_status
+    try:
+        item["report_file"] = f"report_{item['report_slug']}.txt"
+        item["report_summary"] = summarize_report(item["report_slug"])
+    except Exception:
+        item["report_file"] = f"report_{item.get('report_slug', '')}.txt"
+        item["report_summary"] = _empty_report_summary()
     if running or live_status == "running":
         item["status"] = "running"
     elif live_status in ("ok", "error"):
