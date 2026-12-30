@@ -676,9 +676,9 @@ class BackupApiTests(BackupManagerTestBase):
         self.assertTrue(data.get("error"))
 
 
-class ReleaseV152DocsTests(unittest.TestCase):
-    def test_version_and_template_v152(self):
-        self.assertEqual(app.APP_VERSION, "1.5.2")
+class ReleaseV153DocsTests(unittest.TestCase):
+    def test_version_and_template_v153(self):
+        self.assertEqual(app.APP_VERSION, "1.5.3")
         html = open(TEMPLATE_PATH, "r", encoding="utf-8").read()
         for marker in (
             "v__APP_VERSION__",
@@ -698,14 +698,19 @@ class ReleaseV152DocsTests(unittest.TestCase):
             "backup-progress-track",
             "backup-progress-fill",
             "backup-metrics-grid",
+            "backup-metrics-grid.five",
+            "repeat(5, minmax(0, 1fr))",
             "backup-metric-item",
             "backup-metric-label",
             "backup-metric-value",
+            "backup-report-status",
             "backup-job-actions",
             "Ferma",
             "stopBackupJob",
             "/stop",
             "Interrotto",
+            "Mai eseguito",
+            "Esito",
             "formatBackupReportDate",
             "/api/report_progress",
             "/api/report_read",
@@ -721,6 +726,8 @@ class ReleaseV152DocsTests(unittest.TestCase):
         self.assertNotIn("backup-job-main", html)
         self.assertNotIn("backup-job-top", html)
         self.assertNotIn("backup-report-grid", html)
+        self.assertNotIn("backup-report-head", html)
+        self.assertNotIn("Avanzamento live", html)
         self.assertNotIn("2. Prepara Script", html)
         self.assertNotIn("showTab('reports', this)", html)
         self.assertNotIn(">4. Report<", html)
@@ -729,13 +736,13 @@ class ReleaseV152DocsTests(unittest.TestCase):
         self.assertNotIn('browse("src", "")', html)
         self.assertNotIn("updateCronFreq();", html)
 
-    def test_readme_and_notes_v152(self):
+    def test_readme_and_notes_v153(self):
         readme = open(README_PATH, "r", encoding="utf-8").read()
         for marker in (
-            "# Service Zima (v1.5.2)",
-            "## Novità della v1.5.2",
-            "### Novità della v1.5.1",
-            "**v1.5.2**",
+            "# Service Zima (v1.5.3)",
+            "## Novità della v1.5.3",
+            "### Novità della v1.5.2",
+            "**v1.5.3**",
             "backup_manager.py",
             "2. Crea Backup",
             "backup_jobs.json",
@@ -747,6 +754,7 @@ class ReleaseV152DocsTests(unittest.TestCase):
             "/api/backups/<id>/stop",
             "backup-report-panel",
             "backup-metrics-grid",
+            "backup-metrics-grid.five",
             "/api/backups/jobs",
             "/api/backups/folder-stats",
             "/api/backups/cron-preview",
@@ -755,8 +763,8 @@ class ReleaseV152DocsTests(unittest.TestCase):
         ):
             self.assertIn(marker, readme)
         notes = open(NOTES_PATH, "r", encoding="utf-8").read()
-        self.assertIn("### Versione v1.5.2", notes)
-        self.assertIn('APP_VERSION = "1.5.2"', notes)
+        self.assertIn("### Versione v1.5.3", notes)
+        self.assertIn('APP_VERSION = "1.5.3"', notes)
 
 
 if __name__ == "__main__":

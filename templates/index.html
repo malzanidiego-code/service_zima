@@ -484,24 +484,23 @@
     background: #0b1120;
     border: 1px solid #1e293b;
     border-radius: 10px;
-    padding: 14px 16px;
+    padding: 12px 14px;
     box-sizing: border-box;
   }
-  .backup-report-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
-  .backup-report-title { font-weight:700; color:#e2e8f0; font-size:0.86rem; }
   .backup-report-status { font-weight:700; font-size:0.82rem; }
   .backup-report-status.ok { color:var(--success); }
   .backup-report-status.error { color:var(--danger); }
   .backup-report-status.running { color:var(--warn); }
   .backup-report-status.stopped { color:#f59e0b; }
-  .backup-report-empty { color:var(--muted); font-size:0.78rem; }
+  .backup-report-status.unknown { color:var(--muted); }
+  .backup-report-empty { color:var(--muted); font-size:0.78rem; margin-top:8px; }
   .backup-progress-track {
     width: 100%;
     height: 10px;
     background: #1e293b;
     border-radius: 999px;
     overflow: hidden;
-    margin: 8px 0 12px 0;
+    margin: 0 0 10px 0;
   }
   .backup-progress-fill {
     height: 100%;
@@ -514,6 +513,9 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
     width: 100%;
+  }
+  .backup-metrics-grid.five {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
   .backup-metric-item {
     display: flex;
@@ -548,7 +550,8 @@
   #backup-report-modal-content .err { color:var(--danger); font-weight:600; }
   #backup-report-modal-content .info { color:#38bdf8; font-weight:600; }
   @media (max-width: 768px) {
-    .backup-metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .backup-metrics-grid,
+    .backup-metrics-grid.five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   .backup-pill { margin-top:8px; display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:999px; border:1px solid rgba(56,189,248,0.30); background:rgba(56,189,248,0.08); color:#bae6fd; font-size:0.78rem; max-width:100%; word-break:break-all; }
   .backup-disk-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; }
@@ -2428,13 +2431,9 @@ function backupProgressHtml(p) {
   const speed = hasData && p.speed ? backupFormatSpeed(p.speed) : "—";
   const eta = hasData && p.eta ? p.eta : "—";
   let note = "";
-  if (!hasData) note = '<div class="backup-report-empty" style="margin-top:8px;">Nessun dato di avanzamento: file .progress assente.</div>';
-  else if (p.fresh === false) note = '<div class="backup-report-empty" style="margin-top:8px;">Ultimo aggiornamento non recente.</div>';
-  return `<div class="backup-report-head">
-      <span class="backup-report-title">Avanzamento live</span>
-      <span class="backup-report-status running">In corso</span>
-    </div>
-    <div class="backup-progress-track"><div class="backup-progress-fill" style="width: ${pct}%"></div></div>
+  if (!hasData) note = '<div class="backup-report-empty">Nessun dato di avanzamento: file .progress assente.</div>';
+  else if (p.fresh === false) note = '<div class="backup-report-empty">Ultimo aggiornamento non recente.</div>';
+  return `<div class="backup-progress-track"><div class="backup-progress-fill" style="width: ${pct}%"></div></div>
     <div class="backup-metrics-grid">
       <div class="backup-metric-item"><span class="backup-metric-label">Copiati</span><span class="backup-metric-value">${escapeHtml(copied)} / ${escapeHtml(total)}</span></div>
       <div class="backup-metric-item"><span class="backup-metric-label">Avanzamento</span><span class="backup-metric-value">${escapeHtml(pctText)}</span></div>
@@ -2445,28 +2444,19 @@ function backupProgressHtml(p) {
 
 function backupReportSummaryHtml(job) {
   const s = job.report_summary || null;
-  if (!s || !s.available) {
-    return `<div class="backup-report-head">
-        <span class="backup-report-title">Report</span>
-        <span class="backup-report-status unknown">Nessun dato</span>
-      </div>
-      <span class="backup-report-empty">Nessun report disponibile per questo job.</span>`;
-  }
-  const status = s.status || job.status || "unknown";
-  const label = BACKUP_STATUS_LABEL[status] || "Esito sconosciuto";
-  const finished = formatBackupReportDate(s.finished_at) || formatBackupReportDate(s.started_at);
+  const available = !!(s && s.available);
+  const status = available ? (s.status || job.status || "unknown") : (job.last_status || job.status || "never");
+  const label = BACKUP_STATUS_LABEL[status] || "Mai eseguito";
+  const finished = available ? (formatBackupReportDate(s.finished_at) || formatBackupReportDate(s.started_at)) : "";
+  const esito = `<div class="backup-metric-item"><span class="backup-metric-label">Esito</span><span class="backup-metric-value backup-report-status ${escapeHtml(status)}">${escapeHtml(label)}</span></div>`;
   const cells = [
-    ["Dimensione totale", s.total_size || "—"],
-    ["File trasferiti", s.transferred_files || "—"],
-    ["Velocità", s.speed ? backupFormatSpeed(s.speed) : "—"],
+    ["Dimensione totale", available ? (s.total_size || "—") : "—"],
+    ["File trasferiti", available ? (s.transferred_files || "—") : "—"],
+    ["Velocità", available && s.speed ? backupFormatSpeed(s.speed) : "—"],
     ["Data/ora esito", finished || "—"],
   ];
   const grid = cells.map(cell => `<div class="backup-metric-item"><span class="backup-metric-label">${escapeHtml(cell[0])}</span><span class="backup-metric-value">${escapeHtml(cell[1])}</span></div>`).join("");
-  return `<div class="backup-report-head">
-      <span class="backup-report-title">Report</span>
-      <span class="backup-report-status ${escapeHtml(status)}">${escapeHtml(label)}</span>
-    </div>
-    <div class="backup-metrics-grid">${grid}</div>`;
+  return `<div class="backup-metrics-grid five">${esito}${grid}</div>`;
 }
 
 function backupJobReportBox(job, running) {

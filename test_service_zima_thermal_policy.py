@@ -677,7 +677,7 @@ class ThermalPolicyTests(unittest.TestCase):
             server.server_close()
 
     def test_version_and_widget_24h_markers(self):
-        self.assertEqual(app.APP_VERSION, "1.5.2")
+        self.assertEqual(app.APP_VERSION, "1.5.3")
         with open(TEMPLATE_PATH, "r", encoding="utf-8") as handle:
             html = handle.read()
         for marker in (

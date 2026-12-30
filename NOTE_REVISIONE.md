@@ -760,6 +760,14 @@ Altri appunti:
 - **Test:** aggiornati `test_service_zima_release_v148.py` (feature e documentazione storica v1.4.8, placeholder versione) e `test_service_zima_thermal_policy.py` (versione `1.4.9`); nuovo `test_service_zima_release_v149.py` (3 test: versione, README/NOTE v1.4.9, procedura ZimaOS). Suite completa: **69 test, OK** (`python -B -m unittest discover -s . -p "test_service_zima_*.py"`).
 - Pubblicazione GitHub da terminale host ZimaOS; richiede `sudo docker restart service_zima` (o riavvio dalla UI) per caricare `APP_VERSION` e mostrare `v1.4.9` nella barra superiore.
 
+### Versione v1.5.3 - Riquadro Report card Job compatto: niente intestazione, riga esito a 5 colonne (2026-12-30)
+- Backup pre-modifica: `X:\AppData\service_zima_archivio\backup\pre_v153_20261230\`.
+- `app.py`: `APP_VERSION = "1.5.3"`.
+- **`templates/index.html`:** rimosse le righe di intestazione interne `.backup-report-head` (titolo `Report`/`Avanzamento live` e stato) da `.backup-report-panel`; padding ridotto a `12px 14px`, barra `.backup-progress-track` senza margine superiore. Job fermo: griglia `.backup-metrics-grid.five` con 5 colonne (`repeat(5, minmax(0, 1fr))`) — `ESITO` colorato (`Completato` / `Interrotto` / `Errore` / `Mai eseguito`), `Dimensione totale`, `File trasferiti`, `Velocità`, `Data/ora esito`; in assenza di report i campi mostrano `—` e l'esito `Mai eseguito`. Job in corso: prima la barra full-width `.backup-progress-track`/`.backup-progress-fill`, poi la griglia a 4 colonne `Copiati`, `Avanzamento`, `Velocità`, `Mancano`. Media query `< 768px` a 2 colonne anche per la variante `.five`. Aggiunto colore `.backup-report-status.unknown`.
+- **Test:** `test_service_zima_backup_manager.py` (`ReleaseV153DocsTests`), `test_service_zima_release_v149.py` (versione/README 1.5.3), `test_service_zima_thermal_policy.py` (versione 1.5.3) aggiornati. Suite completa 94 test.
+- **README.md:** titolo `Service Zima (v1.5.3)`, nuova sezione `## Novità della v1.5.3`, v1.5.2 spostata in `### Novità della v1.5.2`, badge/verifica `v1.5.3`.
+- Richiede `sudo docker restart service_zima` (o riavvio dalla UI) per caricare il template aggiornato.
+
 ### Versione v1.5.2 - Pulsante Ferma backup e layout riquadro Report card Job (2026-12-30)
 - Backup pre-modifica: `X:\AppData\service_zima_archivio\backup\pre_v152_20261230\` (`app.py`, `backup_manager.py`, `templates/index.html`, `README.md`, `NOTE_REVISIONE.md`, `test_service_zima_backup_manager.py`, `test_service_zima_release_v149.py`, `test_service_zima_thermal_policy.py`).
 - `app.py`: `APP_VERSION = "1.5.2"`; nuovo endpoint `POST /api/backups/<id>/stop` (alias `POST /api/backups/jobs/<id>/stop`) che chiama `backup_manager.stop_job`; `report_status()` riconosce `ESITO: INTERROTTO DALL'UTENTE` come stato `stopped`.
