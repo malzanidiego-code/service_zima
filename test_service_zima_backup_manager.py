@@ -470,9 +470,10 @@ class FolderStatsAndWorkerTests(BackupManagerTestBase):
             ok = backup_manager.run_job_worker(job)
         self.assertTrue(ok)
         report = open(os.path.join(self.report_dir, "report_testjob.txt"), "r", encoding="utf-8").read()
-        self.assertIn("INIZIO BACKUP (testjob):", report)
+        self.assertRegex(report, r"INIZIO BACKUP \(testjob\): \d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}")
         self.assertIn("Number of files: 1", report)
-        self.assertIn("ESITO: COMPLETATO CON SUCCESSO", report)
+        self.assertRegex(report, r"ESITO: COMPLETATO CON SUCCESSO \(\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}\)")
+        self.assertNotRegex(report, r"(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ")
         progress = open(os.path.join(self.report_dir, "report_testjob.progress"), "r", encoding="utf-8").read()
         self.assertTrue(progress.startswith("START BACKUP "))
         self.assertEqual(backup_manager.get_job(job["id"])["last_status"], "ok")
@@ -631,6 +632,8 @@ class ReleaseV151DocsTests(unittest.TestCase):
             "Altri Report (Manutenzione / Sistema)",
             "Report completo",
             "backup-report-modal",
+            "backup-report-grid",
+            "formatBackupReportDate",
             "/api/report_progress",
             "/api/report_read",
             "Pre-Backup Database Docker (pg_dumpall)",
@@ -642,6 +645,7 @@ class ReleaseV151DocsTests(unittest.TestCase):
             ">6. File duplicati<",
         ):
             self.assertIn(marker, html)
+        self.assertNotIn("backup-job-main", html)
         self.assertNotIn("2. Prepara Script", html)
         self.assertNotIn("showTab('reports', this)", html)
         self.assertNotIn(">4. Report<", html)

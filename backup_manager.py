@@ -146,7 +146,7 @@ def _now_iso(ts=None):
 
 
 def _report_date(ts=None):
-    return time.strftime("%a %b %d %H:%M:%S %Z %Y", time.localtime(ts if ts is not None else time.time()))
+    return time.strftime("%d/%m/%Y %H:%M:%S", time.localtime(ts if ts is not None else time.time()))
 
 
 def _parse_bool(value, default=False):
