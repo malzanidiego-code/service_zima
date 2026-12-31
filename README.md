@@ -17,6 +17,7 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
 - **Esporta configurazione Backup**: nella barra di `I miei Backup (Jobs)`, accanto a `+ Nuovo Backup`, il pulsante **Esporta** scarica `service_zima_backup_jobs_YYYY-MM-DD.json` con l'elenco completo dei job configurati (senza stati runtime transitori) tramite `GET /api/backups/export` e `backup_manager.export_jobs()`.
 - **Importa configurazione Backup**: il pulsante **Importa** apre un selettore `.json`, legge il file e invia i job a `POST /api/backups/import` (`backup_manager.import_jobs(payload)`). I job con lo stesso `name` aggiornano quello esistente senza duplicare, gli altri vengono aggiunti con nuovi ID univoci; ogni job passa dalla stessa validazione di creazione/aggiornamento. La UI mostra il riepilogo `Importati X job` (aggiunti/aggiornati/eventuali scartati).
 - **Test e documentazione**: `test_service_zima_backup_manager.py` verifica il primo avvio vuoto su macchina pulita, `export_jobs`/`import_jobs` e gli endpoint `/api/backups/export` e `/api/backups/import`; suite completa 95 test; badge versione **v1.5.4**.
+- **Verifica in produzione**: con `stato/backup_jobs.json` già presente, dopo l'aggiornamento alla v1.5.4 i job esistenti restano visibili e invariati (nessun reset) e nella barra di `I miei Backup (Jobs)` compaiono i pulsanti `Esporta` e `Importa`.
 
 ### Novità della v1.5.3
 
