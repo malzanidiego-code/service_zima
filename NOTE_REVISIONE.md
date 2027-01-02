@@ -760,6 +760,19 @@ Altri appunti:
 - **Test:** aggiornati `test_service_zima_release_v148.py` (feature e documentazione storica v1.4.8, placeholder versione) e `test_service_zima_thermal_policy.py` (versione `1.4.9`); nuovo `test_service_zima_release_v149.py` (3 test: versione, README/NOTE v1.4.9, procedura ZimaOS). Suite completa: **69 test, OK** (`python -B -m unittest discover -s . -p "test_service_zima_*.py"`).
 - Pubblicazione GitHub da terminale host ZimaOS; richiede `sudo docker restart service_zima` (o riavvio dalla UI) per caricare `APP_VERSION` e mostrare `v1.4.9` nella barra superiore.
 
+### Versione v1.5.6 - Barre CPU e RAM affiancate nelle card Docker della Home (2027-01-02)
+- Backup pre-modifica: `X:\AppData\service_zima_archivio\backup\pre_v156_20270102\` (`app.py`, `backup_manager.py`, `templates/index.html`, `README.md`, `NOTE_REVISIONE.md`, test aggiornati).
+- `app.py`: `APP_VERSION = "1.5.6"`; `backup_manager.py`: aggiornato il riferimento di versione nel docstring.
+- **`templates/index.html` (solo grafica card Docker Home):**
+  - rimossi `.home-dk-card::after` / `.cpu-edge-hot` (barra CPU sovrapposta sul bordo) e la vecchia `.home-dk-card-bar` interna con stile `--cpu-bar`;
+  - aggiunto un unico contenitore `.home-dk-card-bars` sul fondo della card (`position:absolute; left:0; right:0; bottom:0; display:flex; gap:3px; height:3px`) con due binari `.home-dk-card-rail` affiancati (`width:50%`, `flex:1 1 50%`):
+    - sinistro `.home-dk-card-rail-cpu` con `cpuBar` 0–100% del binario, colore dinamico verde `#10b981` sotto il 50%, ambra `#f59e0b` tra 50% e 84% (`.is-mid`), rosso `#ef4444` da 85% in su (`.is-hot`), `title="CPU: ..."`;
+    - destro `.home-dk-card-rail-ram` con percentuale RAM 0–100% del binario calcolata su `c.memory_limit` se presente e > 0, altrimenti sulla RAM totale host (`host_memory_bytes`/`mem_total_bytes` da `getHomeDkHostMemTotal`), colore `#38bdf8`, `title="RAM: ..."`;
+  - nessun testo o legenda aggiunto dentro le card; `renderHomeDockerCards(containers, hostMemTotalBytes)` propaga la RAM host a `buildHomeDkCard`.
+- **Test:** aggiunto `test_template_home_docker_cards_have_side_by_side_cpu_ram_bars` in `test_service_zima_home_docker_autonomy.py`; aggiornati `test_service_zima_backup_manager.py`, `test_service_zima_release_v149.py`, `test_service_zima_thermal_policy.py` a `1.5.6`. Suite completa 103 test.
+- **README.md:** titolo `Service Zima (v1.5.6)`, nuova sezione `## Novità della v1.5.6`, v1.5.5 spostata in `### Novità della v1.5.5`, badge/verifica `v1.5.6`.
+- Richiede `sudo docker restart service_zima` (o riavvio dalla UI) per caricare il template aggiornato.
+
 ### Versione v1.5.5 - Rilevamento automatico metadati x-casaos, icone e gruppi Docker (2027-01-02)
 - Backup pre-modifica: `X:\AppData\service_zima_archivio\backup\pre_v155_20270102\` (`app.py`, `backup_manager.py`, `templates/index.html`, `README.md`, `NOTE_REVISIONE.md`, test aggiornati).
 - `app.py`: `APP_VERSION = "1.5.5"`; `backup_manager.py`: aggiornato il riferimento di versione nel docstring.

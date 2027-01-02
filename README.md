@@ -1,4 +1,4 @@
-# Service Zima (v1.5.5)
+# Service Zima (v1.5.6)
 
 Pannello di controllo web per ZimaOS (compatibile anche con CasaOS e Docker standard) pensato per la gestione quotidiana del server di casa: telemetria CPU/RAM/GPU/dischi, profili CPU con controllo termico automatico e storico 24H, backup autonomi con rsync e scheduler interno, scansione notturna dei duplicati, gestione cestini nascosti, SMART, alimentazione, collegamenti Home e rilevamento automatico dei container Docker attivi.
 
@@ -11,7 +11,12 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
 <img width="1868" height="810" alt="06_" src="https://github.com/user-attachments/assets/083c6fd5-af76-444e-8184-e8547b1fcc0f" />
 <img width="1862" height="775" alt="07_" src="https://github.com/user-attachments/assets/d66b7f15-ab52-478a-b3f0-983731fbbc61" />
 
-## Novità della v1.5.5
+## Novità della v1.5.6
+
+- **Barre CPU + RAM affiancate nelle card Docker della Home**: sul fondo di ogni card `.home-dk-card` c'è un unico contenitore `.home-dk-card-bars` (flex, `gap: 3px`) con due binari da `width: 50%` — sinistro **CPU** (0–100% del binario, colore dinamico: verde/ciano sotto il 50%, ambra tra 50% e 84%, rosso da 85% in su, `title="CPU: ..."`) e destro **RAM** (percentuale di `memory_limit` del container se presente e > 0, altrimenti della RAM totale host da `host_memory_bytes`/`mem_total_bytes`, colore `#38bdf8`, `title="RAM: ..."`). Rimossi la vecchia barra CPU sovrapposta `.home-dk-card::after` e la doppia `.home-dk-card-bar` interna; nessun testo o legenda aggiunto nelle card.
+- **Test e documentazione**: test marker template in `test_service_zima_home_docker_autonomy.py`; suite completa 103 test; badge versione **v1.5.6**.
+
+### Novità della v1.5.5
 
 - **Rilevamento automatico metadati `x-casaos`**: `app.py` legge `icon`, `port_map`, `scheme`, `index` e `main` dal blocco top-level `x-casaos` del `docker-compose.yml` indicato dalla label Docker `com.docker.compose.project.config_files` (se accessibile) e dalle label `x-casaos.*` del container, con cache in RAM per `(path, mtime)`. I container in `network_mode: host` (es. `zima-vm-ui` sulla porta `5055`) ricevono cosi' automaticamente il `web_url` corretto.
 - **Icone prioritarie da `x-casaos` e alias Dashboard Icons**: l'URL `icon` valido (`http://`/`https://`) da `x-casaos` ha priorità assoluta; in assenza vengono usati icone locali, slug normalizzato e i nuovi alias `_ICON_SLUG_ALIASES` (`homeassistant` → `home-assistant`, `uptimekuma` → `uptime-kuma`, `librephotosproxy` → `librephotos`).
@@ -112,7 +117,7 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
    Se `.env` non esiste il pannello funziona ma **senza autenticazione**: impostare `PANEL_PASS` prima di esporlo in rete.
 3. Apri ZimaOS -> **App / Docker** -> **Importa** -> **Docker Compose**, incolla il contenuto di `docker-compose.yml` (oppure carica il file) e conferma.
 4. Attendi il primo avvio: il container installa i pacchetti di sistema, verifica/installa Czkawka CLI 12.0.2 con checksum, crea automaticamente `stato/`, `stato/icons/`, `icone/` e `integrato_cache/` e avvia `app.py`.
-5. Apri `http://<IP-del-server>:8095/` (es. `http://192.168.1.132:8095/`), accedi con `PANEL_USER` / `PANEL_PASS` se hai creato `.env`, e verifica che la barra superiore mostri **v1.5.5**.
+5. Apri `http://<IP-del-server>:8095/` (es. `http://192.168.1.132:8095/`), accedi con `PANEL_USER` / `PANEL_PASS` se hai creato `.env`, e verifica che la barra superiore mostri **v1.5.6**.
 
 ### Metodo B - Clonazione o download da GitHub in `/DATA/AppData/service_zima`
 

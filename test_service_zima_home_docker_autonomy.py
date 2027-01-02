@@ -216,6 +216,33 @@ class HomeDockerAutonomyTests(unittest.TestCase):
             (2.0 + 1.0 + 0.5 + 1.5 + 0 + 0 + 1.0 + 2.0 + 0.25) / 8.0 * 100.0,
         )
 
+    def test_template_home_docker_cards_have_side_by_side_cpu_ram_bars(self):
+        template_path = os.path.join(APP_DIR, "templates", "index.html")
+        with open(template_path, "r", encoding="utf-8") as handle:
+            html = handle.read()
+        for marker in (
+            ".home-dk-card-bars { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 3px;",
+            ".home-dk-card-rail { position: relative; flex: 1 1 50%; width: 50%;",
+            ".home-dk-card-rail-cpu > span { background: #10b981; }",
+            ".home-dk-card-rail-cpu.is-mid > span { background: #f59e0b; }",
+            ".home-dk-card-rail-cpu.is-hot > span { background: #ef4444; }",
+            ".home-dk-card-rail-ram > span { background: #38bdf8; }",
+            'class="home-dk-card-rail home-dk-card-rail-cpu${cpuRailClass}" title="CPU: ${escapeHtml(cpuLabel)}"',
+            'class="home-dk-card-rail home-dk-card-rail-ram" title="RAM: ${escapeHtml(memLabel)}"',
+            "function getHomeDkHostMemTotal(docker)",
+            "const memLimitValue = Number(c.memory_limit);",
+            "cpu >= 85 ? \" is-hot\" : (cpu !== null && cpu >= 50 ? \" is-mid\" : \"\")",
+            "renderHomeDockerCards(docker.containers || [], hostMemTotal);",
+        ):
+            self.assertIn(marker, html)
+        for old_marker in (
+            ".home-dk-card::after",
+            "cpu-edge-hot",
+            "--cpu-bar",
+            'class="home-dk-card-bar"',
+        ):
+            self.assertNotIn(old_marker, html)
+
     def test_no_home_links_dependency_in_docker_helpers(self):
         source_file = os.path.join(APP_DIR, "app.py")
         with open(source_file, "r", encoding="utf-8") as handle:
