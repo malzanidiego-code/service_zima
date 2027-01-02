@@ -67,7 +67,7 @@ def ensure_app_directories():
 ensure_app_directories()
 
 PORT = _env_int("PORT", 8095)
-APP_VERSION = "1.5.4"
+APP_VERSION = "1.5.5"
 MAX_POST_BYTES = 5 * 1024 * 1024
 PANEL_USER = os.environ.get("PANEL_USER", "admin")
 PANEL_PASS = os.environ.get("PANEL_PASS", "")
@@ -1269,8 +1269,213 @@ def _compute_cpu_quota(host_config, host_cpus):
     return quota, has_cpu_limit
 
 
-def _fetch_container_meta(container_id, api_version, host_cpus):
-    """Legge HostConfig (quota CPU) ed ExposedPorts tramite Docker inspect."""
+_CASAOS_META_KEYS = ("icon", "port_map", "scheme", "index", "main")
+_CASAOS_COMPOSE_META_CACHE = {}
+_CASAOS_COMPOSE_META_LOCK = threading.Lock()
+
+
+def _normalize_container_labels(labels):
+    """Converte le label Docker (dict o lista 'chiave=valore') in un dict di stringhe."""
+    result = {}
+    if isinstance(labels, dict):
+        for key, value in labels.items():
+            if key is None:
+                continue
+            result[str(key)] = "" if value is None else str(value)
+    elif isinstance(labels, (list, tuple)):
+        for entry in labels:
+            text = str(entry or "")
+            if "=" in text:
+                key, value = text.split("=", 1)
+                result[key] = value
+    return result
+
+
+def _parse_casaos_yaml_scalar(raw_value):
+    """Legge un valore scalare YAML semplice (stringa tra apici o non quotata con commento)."""
+    text = str(raw_value or "").strip()
+    if not text:
+        return ""
+    if text[0] in ("'", '"'):
+        quote = text[0]
+        chars = []
+        escaped = False
+        for ch in text[1:]:
+            if quote == '"' and escaped:
+                chars.append(ch)
+                escaped = False
+                continue
+            if quote == '"' and ch == "\\":
+                escaped = True
+                continue
+            if ch == quote:
+                break
+            chars.append(ch)
+        return "".join(chars).strip()
+    comment_index = len(text)
+    for marker in (" #", "\t#"):
+        pos = text.find(marker)
+        if 0 <= pos < comment_index:
+            comment_index = pos
+    return text[:comment_index].strip()
+
+
+def _parse_casaos_compose_text(content):
+    """Estrae icon/port_map/scheme/index/main dal blocco top-level x-casaos di un compose."""
+    meta = {}
+    in_block = False
+    child_indent = None
+    for raw_line in str(content or "").splitlines():
+        line = raw_line.rstrip("\r\n")
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" \t"))
+        if not in_block:
+            if indent == 0 and re.match(r"""^["']?x-casaos["']?\s*:\s*(?:#.*)?$""", stripped):
+                in_block = True
+            continue
+        if indent == 0:
+            break
+        if child_indent is None:
+            child_indent = indent
+        if indent < child_indent:
+            break
+        if indent > child_indent:
+            continue
+        match = re.match(r"^([A-Za-z0-9_.-]+)\s*:\s*(.*)$", stripped)
+        if not match:
+            continue
+        key = match.group(1).strip().lower()
+        if key not in _CASAOS_META_KEYS:
+            continue
+        value = _parse_casaos_yaml_scalar(match.group(2))
+        if value:
+            meta[key] = value
+    return meta
+
+
+def _read_casaos_compose_meta_file(path):
+    """Legge (con cache in RAM per path+mtime) i metadati x-casaos da un docker-compose.yml."""
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    cache_key = (path, stat.st_mtime)
+    with _CASAOS_COMPOSE_META_LOCK:
+        cached = _CASAOS_COMPOSE_META_CACHE.get(cache_key)
+    if cached is not None:
+        return dict(cached)
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            meta = _parse_casaos_compose_text(handle.read())
+    except OSError:
+        return None
+    with _CASAOS_COMPOSE_META_LOCK:
+        for key in [k for k in _CASAOS_COMPOSE_META_CACHE if k[0] == path and k[1] != cache_key[1]]:
+            _CASAOS_COMPOSE_META_CACHE.pop(key, None)
+        _CASAOS_COMPOSE_META_CACHE[cache_key] = dict(meta)
+    return meta
+
+
+def extract_casaos_compose_meta(container_or_labels):
+    """Estrae i metadati x-casaos (icon, port_map, scheme, index, main) da compose e label.
+
+    Accetta un dict di label, una lista di label Docker ('k=v'), un container della lista
+    Docker (con 'Labels') o un dict inspect (con 'Config.Labels'). I file docker-compose.yml
+    referenziati dalla label com.docker.compose.project.config_files vengono letti solo se
+    accessibili; le label x-casaos.* del container hanno priorità sul file compose.
+    """
+    labels = {}
+    if isinstance(container_or_labels, dict):
+        config = container_or_labels.get("Config")
+        config_labels = config.get("Labels") if isinstance(config, dict) else None
+        nested_labels = container_or_labels.get("Labels")
+        if isinstance(config_labels, (dict, list, tuple)):
+            labels.update(_normalize_container_labels(config_labels))
+        if isinstance(nested_labels, (dict, list, tuple)):
+            labels.update(_normalize_container_labels(nested_labels))
+        if not labels:
+            labels = _normalize_container_labels(container_or_labels)
+    elif isinstance(container_or_labels, (list, tuple)):
+        labels = _normalize_container_labels(container_or_labels)
+
+    raw_meta = {}
+    config_files = str(labels.get("com.docker.compose.project.config_files") or "").strip()
+    working_dir = str(labels.get("com.docker.compose.project.working_dir") or "").strip()
+    if config_files:
+        for entry in config_files.split(","):
+            path = entry.strip().strip('"').strip("'")
+            if not path:
+                continue
+            if not os.path.isabs(path) and working_dir:
+                path = os.path.join(working_dir, path)
+            file_meta = _read_casaos_compose_meta_file(path)
+            if not file_meta:
+                continue
+            for key in _CASAOS_META_KEYS:
+                value = str(file_meta.get(key) or "").strip()
+                if value and key not in raw_meta:
+                    raw_meta[key] = value
+
+    lowered_labels = {str(key).strip().lower(): str(value or "").strip() for key, value in labels.items()}
+    for key in _CASAOS_META_KEYS:
+        for prefix in ("x-casaos.", "casaos.", "com.casaos."):
+            value = lowered_labels.get(prefix + key)
+            if value:
+                raw_meta[key] = value
+                break
+
+    if not raw_meta:
+        return None
+
+    icon = str(raw_meta.get("icon") or "").strip() or None
+    port_match = re.match(r"^\s*(\d{1,5})", str(raw_meta.get("port_map") or ""))
+    port_map = port_match.group(1) if port_match else None
+    scheme = str(raw_meta.get("scheme") or "http").strip().lower()
+    if scheme not in ("http", "https"):
+        scheme = "http"
+    index = str(raw_meta.get("index") or "/").strip() or "/"
+    if not index.startswith("/"):
+        index = "/" + index
+    main = str(raw_meta.get("main") or "").strip() or None
+    return {
+        "icon": icon,
+        "port_map": port_map,
+        "scheme": scheme,
+        "index": index,
+        "main": main,
+    }
+
+
+def _container_matches_casaos_main(name, main, compose_service=None, compose_project=None):
+    """Verifica se il container corrisponde al servizio main dichiarato in x-casaos."""
+    main_norm = str(main or "").strip().lower().replace("_", "-")
+    if not main_norm:
+        return True
+    project = str(compose_project or "").strip().lower().replace("_", "-")
+    raw_candidates = (
+        name,
+        compose_service,
+        f"{project}-{compose_service}" if project and compose_service else None,
+        f"{project}-{name}-1" if project and name else None,
+    )
+    candidates = set()
+    for value in raw_candidates:
+        text = str(value or "").strip().lower().replace("_", "-")
+        if not text:
+            continue
+        candidates.add(text)
+        if project and text.startswith(project + "-"):
+            rest = text[len(project) + 1:]
+            candidates.add(rest)
+        if text.endswith("-1"):
+            candidates.add(text[:-2])
+    return main_norm in candidates
+
+
+def _fetch_container_meta(container_id, api_version, host_cpus, list_labels=None):
+    """Legge HostConfig (quota CPU), ExposedPorts, label e metadati x-casaos tramite Docker inspect."""
     if not container_id or any(ch not in "0123456789abcdef" for ch in container_id.lower()):
         return None
     try:
@@ -1287,11 +1492,17 @@ def _fetch_container_meta(container_id, api_version, host_cpus):
         port_text, _, protocol = str(key).partition("/")
         if protocol.lower() in ("", "tcp") and port_text.isdigit():
             exposed_ports.append(int(port_text))
+    labels = _normalize_container_labels(list_labels)
+    labels.update(_normalize_container_labels(config.get("Labels")))
     return {
         "cpu_quota": quota,
         "has_cpu_limit": has_cpu_limit,
         "exposed_ports": sorted(set(exposed_ports)),
         "network_mode": str(host_config.get("NetworkMode") or ""),
+        "labels": labels,
+        "casaos_meta": extract_casaos_compose_meta(labels),
+        "compose_service": labels.get("com.docker.compose.service") or "",
+        "compose_project": labels.get("com.docker.compose.project") or "",
     }
 
 
@@ -1321,6 +1532,9 @@ _BACKEND_NAME_SUFFIXES = (
     "-machine-learning",
     "-database",
     "-db",
+    "-backend",
+    "-frontend",
+    "-worker",
 )
 _NON_WEB_PORTS = frozenset({
     53, 123, 1883, 3306, 5432, 5672, 6379, 7700, 11211, 27017, 45876,
@@ -1483,10 +1697,37 @@ def _web_port_sort_key(ports):
     return (2, public_port, private_port)
 
 
-def _build_container_web_url(name, container, meta, host_ip):
-    """Costruisce l'URL web solo dai dati Docker (porte pubblicate o ExposedPorts in host mode)."""
+def _build_casaos_web_url(casaos_meta, host_ip):
+    """Costruisce l'URL web dai metadati x-casaos (port_map, scheme, index)."""
+    if not host_ip or not isinstance(casaos_meta, dict):
+        return None
+    port_match = re.match(r"^\s*(\d{1,5})", str(casaos_meta.get("port_map") or ""))
+    if not port_match:
+        return None
+    port = int(port_match.group(1))
+    if port <= 0 or port > 65535 or port in _NON_WEB_PORTS:
+        return None
+    scheme = str(casaos_meta.get("scheme") or "http").strip().lower()
+    if scheme not in ("http", "https"):
+        scheme = "http"
+    index = str(casaos_meta.get("index") or "/").strip() or "/"
+    if not index.startswith("/"):
+        index = "/" + index
+    path = "" if index == "/" else index.rstrip("/")
+    return f"{scheme}://{host_ip}:{port}{path}"
+
+
+def resolve_container_web_url(name, container, meta, host_ip, casaos_meta=None,
+                              compose_service=None, compose_project=None):
+    """Costruisce l'URL web da x-casaos, porte pubblicate o ExposedPorts in host mode."""
     if _is_backend_only_container(name):
         return None
+    if isinstance(casaos_meta, dict) and casaos_meta.get("port_map"):
+        main = casaos_meta.get("main")
+        if not main or _container_matches_casaos_main(name, main, compose_service, compose_project):
+            casaos_url = _build_casaos_web_url(casaos_meta, host_ip)
+            if casaos_url:
+                return casaos_url
     published_ports = [
         pair for pair in _get_container_published_tcp_ports(container)
         if pair[0] not in _NON_WEB_PORTS and pair[1] not in _NON_WEB_PORTS
@@ -1510,6 +1751,21 @@ def _build_container_web_url(name, container, meta, host_ip):
     return None
 
 
+def _build_container_web_url(name, container, meta, host_ip):
+    """Wrapper retrocompatibile di resolve_container_web_url senza metadati x-casaos."""
+    return resolve_container_web_url(name, container, meta, host_ip)
+
+
+_ICON_SLUG_ALIASES = {
+    "homeassistant": "home-assistant",
+    "home-assistant": "home-assistant",
+    "uptimekuma": "uptime-kuma",
+    "uptime-kuma": "uptime-kuma",
+    "librephotosproxy": "librephotos",
+    "librephotos-proxy": "librephotos",
+}
+
+
 def _normalize_dashboard_icon_slug(name):
     """Normalizza il nome container nello slug Dashboard Icons."""
     text = str(name or "").strip().lower().replace("_", "-")
@@ -1525,7 +1781,9 @@ def _normalize_dashboard_icon_slug(name):
             text = text[:-len(suffix)]
     text = re.sub(r"[^a-z0-9-]+", "-", text)
     text = re.sub(r"-{2,}", "-", text).strip("-")
-    return text or None
+    if not text:
+        return None
+    return _ICON_SLUG_ALIASES.get(text, text)
 
 
 def _get_local_container_icon_filename(name):
@@ -1542,7 +1800,12 @@ def _get_local_container_icon_filename(name):
     return None
 
 
-def _build_container_icon_url(name, web_url):
+def resolve_container_icon_url(name, web_url, casaos_meta=None):
+    """Risolve l'icona: priorità a x-casaos, poi icone locali, poi slug Dashboard Icons."""
+    if isinstance(casaos_meta, dict):
+        icon = str(casaos_meta.get("icon") or "").strip()
+        if re.match(r"^https?://", icon, re.IGNORECASE):
+            return icon
     if not web_url:
         return None
     local_filename = _get_local_container_icon_filename(name)
@@ -1552,6 +1815,11 @@ def _build_container_icon_url(name, web_url):
     if not slug:
         return None
     return f"{_DASHBOARD_ICONS_BASE_URL}{slug}.png"
+
+
+def _build_container_icon_url(name, web_url):
+    """Wrapper retrocompatibile di resolve_container_icon_url senza metadati x-casaos."""
+    return resolve_container_icon_url(name, web_url)
 
 
 _DOCKER_STATS_TTL = 8.0
@@ -1628,7 +1896,10 @@ def _fetch_container_status_uncached():
     if missing_meta:
         with ThreadPoolExecutor(max_workers=min(8, len(missing_meta))) as pool:
             fetched_meta = list(pool.map(
-                lambda item: (str(item.get("Id", "")), _fetch_container_meta(item.get("Id", ""), api_version, host_cpus)),
+                lambda item: (
+                    str(item.get("Id", "")),
+                    _fetch_container_meta(item.get("Id", ""), api_version, host_cpus, item.get("Labels")),
+                ),
                 missing_meta,
             ))
         for container_id, meta in fetched_meta:
@@ -1664,7 +1935,18 @@ def _fetch_container_status_uncached():
         if stat is not None and cpu_quota > 0:
             # Percentuale relativa alla quota CPU del container (100% = quota piena).
             cpu_percent = min(100.0, max(0.0, (stat["cpu_cores"] / cpu_quota) * 100.0))
-        web_url = _build_container_web_url(name, item, meta, host_ip)
+        if meta:
+            casaos_meta = meta.get("casaos_meta")
+            compose_service = str(meta.get("compose_service") or "")
+            compose_project = str(meta.get("compose_project") or "")
+        else:
+            fallback_labels = _normalize_container_labels(item.get("Labels"))
+            casaos_meta = extract_casaos_compose_meta(fallback_labels)
+            compose_service = fallback_labels.get("com.docker.compose.service") or ""
+            compose_project = fallback_labels.get("com.docker.compose.project") or ""
+        web_url = resolve_container_web_url(
+            name, item, meta, host_ip, casaos_meta, compose_service, compose_project
+        )
         container_details.append({
             "id": container_id,
             "name": name,
@@ -1676,7 +1958,10 @@ def _fetch_container_status_uncached():
             "has_cpu_limit": has_cpu_limit,
             "memory_bytes": stat["memory_bytes"] if stat else None,
             "web_url": web_url,
-            "icon_url": _build_container_icon_url(name, web_url),
+            "icon_url": resolve_container_icon_url(name, web_url, casaos_meta),
+            "casaos_meta": casaos_meta,
+            "compose_service": compose_service,
+            "compose_project": compose_project,
         })
     container_details.sort(key=lambda item: item["name"].lower())
     stats = [item for item in container_details if item["memory_bytes"] is not None]
@@ -1778,6 +2063,7 @@ DOCKER_GROUPS_FILE = os.path.join(STATE_DIR, "docker_groups.json")
 _DOCKER_GROUP_VALUES = ("main", "support")
 _DOCKER_SUPPORT_NAME_SUFFIXES = (
     "-postgres", "-redis", "-meilisearch", "-machine-learning", "-agent", "-db", "-worker",
+    "-backend", "-frontend",
 )
 _docker_groups_lock = threading.Lock()
 
@@ -1797,12 +2083,17 @@ def load_docker_group_overrides():
     return groups
 
 
-def classify_home_docker_group(name, icon_url, overrides=None):
+def classify_home_docker_group(name, icon_url, overrides=None, casaos_meta=None,
+                               compose_service=None, compose_project=None):
     """Classifica un container attivo in 'main' o 'support' per la Home."""
     overrides = load_docker_group_overrides() if overrides is None else overrides
     key = str(name or "").strip().lower()
     if key in overrides:
         return overrides[key]
+    if isinstance(casaos_meta, dict) and casaos_meta.get("main"):
+        if _container_matches_casaos_main(name, casaos_meta.get("main"), compose_service, compose_project):
+            return "main"
+        return "support"
     if not icon_url or any(key.endswith(suffix) for suffix in _DOCKER_SUPPORT_NAME_SUFFIXES):
         return "support"
     return "main"
@@ -1847,7 +2138,14 @@ def get_home_docker_telemetry():
         item["update_available"] = bool(
             updates_by_id.get(container_id) or updates_by_name.get(name)
         )
-        item["ui_group"] = classify_home_docker_group(item.get("name"), item.get("icon_url"), overrides)
+        item["ui_group"] = classify_home_docker_group(
+            item.get("name"),
+            item.get("icon_url"),
+            overrides,
+            casaos_meta=item.get("casaos_meta"),
+            compose_service=item.get("compose_service"),
+            compose_project=item.get("compose_project"),
+        )
     docker["containers"] = containers
     public_wud = {key: value for key, value in wud.items() if key not in ("updates_by_id", "updates_by_name")}
     return {"docker": docker, "wud": public_wud}

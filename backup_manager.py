@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Modulo backup_manager.py per service_zima (v1.5.4).
+Modulo backup_manager.py per service_zima (v1.5.5).
 
 Gestore di backup autonomo basato su rsync (file sempre in chiaro):
 - persistenza dei job in stato/backup_jobs.json

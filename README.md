@@ -1,4 +1,4 @@
-# Service Zima (v1.5.4)
+# Service Zima (v1.5.5)
 
 Pannello di controllo web per ZimaOS (compatibile anche con CasaOS e Docker standard) pensato per la gestione quotidiana del server di casa: telemetria CPU/RAM/GPU/dischi, profili CPU con controllo termico automatico e storico 24H, backup autonomi con rsync e scheduler interno, scansione notturna dei duplicati, gestione cestini nascosti, SMART, alimentazione, collegamenti Home e rilevamento automatico dei container Docker attivi.
 
@@ -11,7 +11,15 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
 <img width="1868" height="810" alt="06_" src="https://github.com/user-attachments/assets/083c6fd5-af76-444e-8184-e8547b1fcc0f" />
 <img width="1862" height="775" alt="07_" src="https://github.com/user-attachments/assets/d66b7f15-ab52-478a-b3f0-983731fbbc61" />
 
-## Novità della v1.5.4
+## Novità della v1.5.5
+
+- **Rilevamento automatico metadati `x-casaos`**: `app.py` legge `icon`, `port_map`, `scheme`, `index` e `main` dal blocco top-level `x-casaos` del `docker-compose.yml` indicato dalla label Docker `com.docker.compose.project.config_files` (se accessibile) e dalle label `x-casaos.*` del container, con cache in RAM per `(path, mtime)`. I container in `network_mode: host` (es. `zima-vm-ui` sulla porta `5055`) ricevono cosi' automaticamente il `web_url` corretto.
+- **Icone prioritarie da `x-casaos` e alias Dashboard Icons**: l'URL `icon` valido (`http://`/`https://`) da `x-casaos` ha priorità assoluta; in assenza vengono usati icone locali, slug normalizzato e i nuovi alias `_ICON_SLUG_ALIASES` (`homeassistant` → `home-assistant`, `uptimekuma` → `uptime-kuma`, `librephotosproxy` → `librephotos`).
+- **Classificazione Home guidata da `x-casaos.main`**: con `main` valorizzato nello stack, il container corrispondente va in **Applicazioni Principali** e gli altri servizi dello stack (es. `matter-server`) in **Servizi di Supporto**. Gli override manuali in `stato/docker_groups.json` restano prioritari.
+- **Suffissi `-backend`, `-frontend`, `-worker`**: aggiunti a `_BACKEND_NAME_SUFFIXES` (nessun `web_url` spurio, es. `librephotos-backend`/`librephotos-frontend`) e a `_DOCKER_SUPPORT_NAME_SUFFIXES` (classificazione automatica in supporto).
+- **Test e documentazione**: nuova suite `test_service_zima_casaos_docker_meta.py` (parser compose/label/cache, web_url `network_mode: host`, icona Proxmox, alias icone, classificazione main/support, suffissi backend/frontend e integrazione `_fetch_container_status_uncached`); badge versione **v1.5.5**.
+
+### Novità della v1.5.4
 
 - **Primo avvio pulito senza job pre-popolati**: rimosso il seed automatico dei 4 job hardcodati. Quando `stato/backup_jobs.json` non esiste, `backup_manager.load_jobs()` restituisce `[]` senza scrivere file; i file esistenti restano intatti. La vista `I miei Backup (Jobs)` parte da un riquadro vuoto con invito a cliccare `+ Nuovo Backup` o `Importa JSON`.
 - **Esporta configurazione Backup**: nella barra di `I miei Backup (Jobs)`, accanto a `+ Nuovo Backup`, il pulsante **Esporta** scarica `service_zima_backup_jobs_YYYY-MM-DD.json` con l'elenco completo dei job configurati (senza stati runtime transitori) tramite `GET /api/backups/export` e `backup_manager.export_jobs()`.
@@ -104,7 +112,7 @@ L'applicazione usa **solo la libreria standard di Python 3.11**: non richiede li
    Se `.env` non esiste il pannello funziona ma **senza autenticazione**: impostare `PANEL_PASS` prima di esporlo in rete.
 3. Apri ZimaOS -> **App / Docker** -> **Importa** -> **Docker Compose**, incolla il contenuto di `docker-compose.yml` (oppure carica il file) e conferma.
 4. Attendi il primo avvio: il container installa i pacchetti di sistema, verifica/installa Czkawka CLI 12.0.2 con checksum, crea automaticamente `stato/`, `stato/icons/`, `icone/` e `integrato_cache/` e avvia `app.py`.
-5. Apri `http://<IP-del-server>:8095/` (es. `http://192.168.1.132:8095/`), accedi con `PANEL_USER` / `PANEL_PASS` se hai creato `.env`, e verifica che la barra superiore mostri **v1.5.4**.
+5. Apri `http://<IP-del-server>:8095/` (es. `http://192.168.1.132:8095/`), accedi con `PANEL_USER` / `PANEL_PASS` se hai creato `.env`, e verifica che la barra superiore mostri **v1.5.5**.
 
 ### Metodo B - Clonazione o download da GitHub in `/DATA/AppData/service_zima`
 

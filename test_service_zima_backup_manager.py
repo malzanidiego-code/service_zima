@@ -747,7 +747,7 @@ class BackupApiTests(BackupManagerTestBase):
 
 class ReleaseV154DocsTests(unittest.TestCase):
     def test_version_and_template_v154(self):
-        self.assertEqual(app.APP_VERSION, "1.5.4")
+        self.assertEqual(app.APP_VERSION, "1.5.5")
         html = open(TEMPLATE_PATH, "r", encoding="utf-8").read()
         for marker in (
             "v__APP_VERSION__",
@@ -823,10 +823,14 @@ class ReleaseV154DocsTests(unittest.TestCase):
     def test_readme_and_notes_v154(self):
         readme = open(README_PATH, "r", encoding="utf-8").read()
         for marker in (
-            "# Service Zima (v1.5.4)",
-            "## Novità della v1.5.4",
+            "# Service Zima (v1.5.5)",
+            "## Novità della v1.5.5",
+            "### Novità della v1.5.4",
             "### Novità della v1.5.3",
-            "**v1.5.4**",
+            "**v1.5.5**",
+            "x-casaos",
+            "_ICON_SLUG_ALIASES",
+            "test_service_zima_casaos_docker_meta.py",
             "backup_manager.py",
             "2. Crea Backup",
             "backup_jobs.json",
@@ -854,7 +858,8 @@ class ReleaseV154DocsTests(unittest.TestCase):
             self.assertIn(marker, readme)
         notes = open(NOTES_PATH, "r", encoding="utf-8").read()
         self.assertIn("### Versione v1.5.4", notes)
-        self.assertIn('APP_VERSION = "1.5.4"', notes)
+        self.assertIn("### Versione v1.5.5", notes)
+        self.assertIn('APP_VERSION = "1.5.5"', notes)
 
 
 if __name__ == "__main__":
